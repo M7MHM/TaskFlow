@@ -12,6 +12,8 @@ public static class DependencyInjection
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(assembly));
         services.AddValidatorsFromAssembly(assembly);
 
+        services.AddSingleton(TimeProvider.System);
+
         return services;
     }
 }
