@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using TaskFlow.Application.Abstractions;
 
 namespace TaskFlow.Infrastructure.Security;
+
 internal sealed class PasswordHasher : IPasswordHasher
 {
     private static readonly object User = new();
