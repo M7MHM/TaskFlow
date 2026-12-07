@@ -1,3 +1,4 @@
+using TaskFlow.Api.Extensions;
 using TaskFlow.Application;
 using TaskFlow.Infrastructure;
 
@@ -5,10 +6,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerWithJwtBearer();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.AddJwtAuthentication();
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
@@ -19,6 +23,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseAuthentication();
+
+// TenantResolutionMiddleware goes here (Phase 6)
+
+app.UseAuthorization();
 
 app.MapControllers();
 
