@@ -11,7 +11,7 @@ public sealed record AddTaskCommand(
     Guid ProjectId,
     string Title,
     TaskPriority Priority,
-    DateTimeOffset? DueDateUtc) : IRequest<Result<Guid>>;
+    DateTimeOffset? DueDate) : IRequest<Result<Guid>>;
 
 internal sealed class AddTaskCommandValidator : AbstractValidator<AddTaskCommand>
 {
@@ -45,7 +45,7 @@ internal sealed class AddTaskCommandHandler(ITenantDbContext dbContext, TimeProv
 
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
-        var taskResult = project.AddTask(request.Title, request.Priority, request.DueDateUtc?.UtcDateTime, utcNow);
+        var taskResult = project.AddTask(request.Title, request.Priority, request.DueDate?.UtcDateTime, utcNow);
         if (taskResult.IsFailure)
         {
             return taskResult.Error;
