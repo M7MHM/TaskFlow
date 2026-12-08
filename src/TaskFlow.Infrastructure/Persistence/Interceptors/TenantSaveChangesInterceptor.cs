@@ -32,18 +32,20 @@ namespace TaskFlow.Infrastructure.Persistence.Interceptors
             if (context is null)
                 return;
 
-            var tenantId = tenantProvider.TenantId;
-
             foreach (var entry in context.ChangeTracker.Entries<ITenantEntity>())
             {
                 switch (entry.State)
                 {
                     case EntityState.Added:
-                        entry.Entity.SetTenant(tenantId);
+                        entry.Entity.SetTenant(tenantProvider.TenantId);
                         break;
 
                     case EntityState.Modified:
                     case EntityState.Deleted:
+                        // Read per entry (not once up front): a save that writes no tenant rows, such as the MassTransit
+                        // outbox delivery service updating its own tables from a background scope, needs no tenant.
+                        // Any tenant row still requires a resolved tenant: TenantId throws when there is none.
+                        var tenantId = tenantProvider.TenantId;
                         var originalTenantId =
                             (Guid)entry.Property(nameof(ITenantEntity.TenantId)).OriginalValue!;
 

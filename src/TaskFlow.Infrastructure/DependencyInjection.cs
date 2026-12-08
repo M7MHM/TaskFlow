@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure.Caching;
+using TaskFlow.Infrastructure.Messaging;
 using TaskFlow.Infrastructure.Persistence;
 using TaskFlow.Infrastructure.Persistence.Interceptors;
 using TaskFlow.Infrastructure.Security;
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantSetter>(sp => sp.GetRequiredService<TenantProvider>());
         services.AddPersistence(configuration);
         services.AddCaching(configuration);
+        services.AddMessaging(configuration);
         return services;
     }
 
@@ -74,9 +76,13 @@ public static class DependencyInjection
         services.AddDbContext<TenantDbContext>((sp, options) =>
             options.UseNpgsql(connectionString, npgsql =>
                     npgsql.MigrationsHistoryTable(TenantDbContext.MigrationsHistoryTable))
+                // Order matters, interceptors run in registration order. Domain event handlers run first, so anything
+                // they add to this save (outbox rows today, possibly tenant entities later) is still seen by the tenant
+                // rules that run next: new tenant rows get stamped and cross-tenant writes fail the WHOLE save,
+                // including the outbox rows staged by the handlers.
                 .AddInterceptors(
-                    sp.GetRequiredService<TenantSaveChangesInterceptor>(),
-                    sp.GetRequiredService<DomainEventsDispatcherInterceptor>()));
+                    sp.GetRequiredService<DomainEventsDispatcherInterceptor>(),
+                    sp.GetRequiredService<TenantSaveChangesInterceptor>()));
 
         services.AddScoped<ITenantDbContext>(sp => sp.GetRequiredService<TenantDbContext>());
         return services;

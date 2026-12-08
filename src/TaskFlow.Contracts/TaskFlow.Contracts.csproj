@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Public message contracts shared between services. Deliberately has NO package or project references:
+    every service that exchanges these messages can reference it without pulling in TaskFlow internals.
+  -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

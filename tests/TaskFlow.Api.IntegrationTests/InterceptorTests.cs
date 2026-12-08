@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Features.Projects;
+using TaskFlow.Domain.Projects;
 using TaskFlow.Infrastructure.Persistence;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
 
@@ -57,6 +58,21 @@ public sealed class InterceptorTests(ApiFactory factory)
         }
 
         await AssertUnchangedAsync(clientA, projectId);
+    }
+
+    [Fact]
+    public async Task AddingTenantData_WithoutAResolvedTenant_IsBlocked()
+    {
+        // A scope with no tenant (like the outbox delivery service's background scope) may save the outbox tables, but
+        // any tenant row still needs a resolved tenant: the interceptor fails closed instead of writing it unowned.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+
+        var project = Project.Create("No tenant", null, Guid.NewGuid(), DateTime.UtcNow).Value;
+        db.Projects.Add(project);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(Ct));
+        Assert.Equal("Tenant has not been resolved for this request.", ex.Message);
     }
 
     private async Task<(HttpClient ClientA, Guid ProjectId, Guid TenantB)> ArrangeAsync()
