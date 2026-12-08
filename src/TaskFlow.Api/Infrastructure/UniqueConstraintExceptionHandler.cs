@@ -10,6 +10,8 @@ internal sealed class UniqueConstraintExceptionHandler(IProblemDetailsService pr
 
     private const string UniqueViolationSqlState = "23505";
 
+    public const string ErrorCode = "Database.UniqueViolation";
+
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
@@ -27,6 +29,8 @@ internal sealed class UniqueConstraintExceptionHandler(IProblemDetailsService pr
             Detail = "A record with the same unique value already exists.",
             Status = StatusCodes.Status409Conflict,
         };
+        // Same "code" extension ResultExtensions writes, so clients branch on one field for every 4xx.
+        problem.Extensions["code"] = ErrorCode;
 
         httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
 
