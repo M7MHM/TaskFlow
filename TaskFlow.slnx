@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TaskFlow.Api.IntegrationTests/TaskFlow.Api.IntegrationTests.csproj" />
+    <Project Path="tests/TaskFlow.Domain.UnitTests/TaskFlow.Domain.UnitTests.csproj" />
   </Folder>
 </Solution>
