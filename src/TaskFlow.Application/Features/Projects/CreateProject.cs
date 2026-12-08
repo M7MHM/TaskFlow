@@ -1,0 +1,48 @@
+using FluentValidation;
+using MediatR;
+using TaskFlow.Application.Abstractions;
+using TaskFlow.Domain.Common;
+using TaskFlow.Domain.Projects;
+
+namespace TaskFlow.Application.Features.Projects;
+
+public sealed record CreateProjectCommand(string Name, string? Description) : IRequest<Result<Guid>>;
+
+internal sealed class CreateProjectCommandValidator : AbstractValidator<CreateProjectCommand>
+{
+    public CreateProjectCommandValidator()
+    {
+        RuleFor(command => command.Name)
+            .NotEmpty()
+            .MaximumLength(100);
+
+        RuleFor(command => command.Description)
+            .MaximumLength(1000);
+    }
+}
+
+internal sealed class CreateProjectCommandHandler(
+    ITenantDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider)
+    : IRequestHandler<CreateProjectCommand, Result<Guid>>
+{
+    public async Task<Result<Guid>> Handle(CreateProjectCommand request, CancellationToken cancellationToken)
+    {
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+
+        var projectResult = Project.Create(request.Name, request.Description, currentUser.UserId, utcNow);
+        if (projectResult.IsFailure)
+        {
+            return projectResult.Error;
+        }
+
+        var project = projectResult.Value;
+
+        // TenantId is not set here: the SaveChanges interceptor stamps it from the current tenant.
+        dbContext.Projects.Add(project);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return project.Id;
+    }
+}
