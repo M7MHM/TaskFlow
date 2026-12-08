@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    # GitHub-hosted ubuntu runners ship with Docker, so the Testcontainers-based integration tests
+    # (PostgreSQL in a container) work with no extra setup or service containers.
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore TaskFlow.slnx
+
+      - name: Check formatting
+        run: dotnet format TaskFlow.slnx --verify-no-changes
+
+      - name: Build
+        run: dotnet build TaskFlow.slnx --no-restore -warnaserror
+
+      # global.json opts `dotnet test` into Microsoft.Testing.Platform mode, where the solution is passed with
+      # --solution (not positionally). This runs every test project in the solution.
+      - name: Test
+        run: dotnet test --solution TaskFlow.slnx --no-build
