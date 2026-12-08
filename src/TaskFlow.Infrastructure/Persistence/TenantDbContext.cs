@@ -24,25 +24,26 @@ namespace TaskFlow.Infrastructure.Persistence
 
         private Guid CurrentTenantId => tenantProvider.TenantId;
 
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+            configurationBuilder.Conventions.Add(_ => new TenantEntitiesOnlyConvention());
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(
                 typeof(TenantDbContext).Assembly,
                 t => t.Namespace?.EndsWith(".Configurations.TenantData", StringComparison.Ordinal) == true);
 
-            var clrTypes = modelBuilder.Model.GetEntityTypes()
+            // While OnModelCreating runs, EF conventions may still list transient candidate entity types (for example
+            // value objects such as ProjectName) that model cleanup removes later. So only tenant entities are handled
+            // here; the "everything mapped must be a tenant entity" rule is enforced on the finalized model by
+            // TenantEntitiesOnlyConvention.
+            var tenantClrTypes = modelBuilder.Model.GetEntityTypes()
                 .Select(t => t.ClrType)
+                .Where(typeof(ITenantEntity).IsAssignableFrom)
                 .ToList();
 
-            foreach (var clrType in clrTypes)
+            foreach (var clrType in tenantClrTypes)
             {
-                if (!typeof(ITenantEntity).IsAssignableFrom(clrType))
-                {
-                    throw new InvalidOperationException(
-                        $"'{clrType.Name}' is mapped in TenantDbContext but does not implement ITenantEntity, " +
-                        "so it would be readable across tenants. Implement ITenantEntity or map it in CatalogDbContext.");
-                }
-
                 ApplyTenantFilterMethod.MakeGenericMethod(clrType).Invoke(this, [modelBuilder]);
             }
 
