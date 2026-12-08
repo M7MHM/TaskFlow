@@ -1,7 +1,9 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Application.Caching;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Projects;
 
@@ -11,7 +13,11 @@ public sealed record AddTaskCommand(
     Guid ProjectId,
     string Title,
     TaskPriority Priority,
-    DateTimeOffset? DueDate) : IRequest<Result<Guid>>;
+    DateTimeOffset? DueDate) : IRequest<Result<Guid>>, IInvalidatesCache
+{
+    [JsonIgnore]
+    public IReadOnlyCollection<string> CacheTagsToInvalidate => [CacheTags.Projects];
+}
 
 internal sealed class AddTaskCommandValidator : AbstractValidator<AddTaskCommand>
 {

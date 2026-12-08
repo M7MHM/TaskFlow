@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Tenants;
@@ -32,6 +33,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Touching Services builds the host, which runs ConfigureWebHost with the container already up.
         using var scope = Services.CreateScope();
 
+        // Fail fast if the Redis override did not take effect: tests must run on the memory-only cache.
+        if (scope.ServiceProvider.GetService<IDistributedCache>() is { } distributedCache)
+        {
+            throw new InvalidOperationException(
+                $"Tests expect a memory-only HybridCache, but an L2 cache is registered: {distributedCache.GetType().Name}.");
+        }
+
         await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<TenantDbContext>().Database.MigrateAsync();
     }
@@ -47,6 +55,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // UseSetting (not ConfigureAppConfiguration) so the value is visible while Program.cs is still
         // registering services: AddInfrastructure reads the connection string eagerly.
         builder.UseSetting("ConnectionStrings:Database", _database.GetConnectionString());
+
+        // Empty => HybridCache runs L1-only (in-memory), so tests never touch a developer's local Redis.
+        builder.UseSetting("ConnectionStrings:Redis", string.Empty);
     }
 
     /// <summary>Builds a registration whose slug and admin email are unique across the whole test run.</summary>

@@ -1,12 +1,18 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using MediatR;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Application.Caching;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Projects;
 
 namespace TaskFlow.Application.Features.Projects;
 
-public sealed record CreateProjectCommand(string Name, string? Description) : IRequest<Result<Guid>>;
+public sealed record CreateProjectCommand(string Name, string? Description) : IRequest<Result<Guid>>, IInvalidatesCache
+{
+    [JsonIgnore]
+    public IReadOnlyCollection<string> CacheTagsToInvalidate => [CacheTags.Projects];
+}
 
 internal sealed class CreateProjectCommandValidator : AbstractValidator<CreateProjectCommand>
 {
