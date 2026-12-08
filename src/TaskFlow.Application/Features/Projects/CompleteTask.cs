@@ -1,13 +1,19 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Application.Caching;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Projects;
 
 namespace TaskFlow.Application.Features.Projects;
 
-public sealed record CompleteTaskCommand(Guid ProjectId, Guid TaskId) : IRequest<Result>;
+public sealed record CompleteTaskCommand(Guid ProjectId, Guid TaskId) : IRequest<Result>, IInvalidatesCache
+{
+    [JsonIgnore]
+    public IReadOnlyCollection<string> CacheTagsToInvalidate => [CacheTags.Projects];
+}
 
 internal sealed class CompleteTaskCommandValidator : AbstractValidator<CompleteTaskCommand>
 {

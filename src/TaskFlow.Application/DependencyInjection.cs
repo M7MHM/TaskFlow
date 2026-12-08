@@ -14,6 +14,8 @@ public static class DependencyInjection
         {
             cfg.RegisterServicesFromAssembly(assembly);
             cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+            // After validation: invalid requests throw before reaching the handler, so they never invalidate.
+            cfg.AddOpenBehavior(typeof(CacheInvalidationBehavior<,>));
         });
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
 

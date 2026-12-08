@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Infrastructure.Caching;
 using TaskFlow.Infrastructure.Persistence;
 using TaskFlow.Infrastructure.Persistence.Interceptors;
 using TaskFlow.Infrastructure.Security;
@@ -18,6 +20,37 @@ public static class DependencyInjection
         services.AddScoped<ITenantProvider>(sp => sp.GetRequiredService<TenantProvider>());
         services.AddScoped<ITenantSetter>(sp => sp.GetRequiredService<TenantProvider>());
         services.AddPersistence(configuration);
+        services.AddCaching(configuration);
+        return services;
+    }
+
+    private static IServiceCollection AddCaching(this IServiceCollection services, IConfiguration configuration)
+    {
+        // HybridCache is two-level:
+        //  - L1: in-process memory of each API instance. Fastest, but private to that instance, so it is kept
+        //    short (LocalCacheExpiration) to bound how long another instance may serve a stale copy.
+        //  - L2: an IDistributedCache shared by all instances (Redis here). HybridCache uses it automatically
+        //    when one is registered. Without Redis the cache is L1-only, which is fine for a single instance,
+        //    development and tests.
+        // HybridCache also prevents cache stampedes: concurrent misses for the same key run the factory once.
+        services.AddHybridCache(options => options.DefaultEntryOptions = new HybridCacheEntryOptions
+        {
+            Expiration = TimeSpan.FromMinutes(5),
+            LocalCacheExpiration = TimeSpan.FromMinutes(1),
+        });
+
+        var redisConnectionString = configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            services.AddStackExchangeRedisCache(options =>
+            {
+                options.Configuration = redisConnectionString;
+                options.InstanceName = "taskflow:";
+            });
+        }
+
+        services.AddScoped<ITenantCache, TenantCache>();
+
         return services;
     }
 
