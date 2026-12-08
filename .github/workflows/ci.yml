@@ -7,8 +7,8 @@ on:
 
 jobs:
   build-and-test:
-    # GitHub-hosted ubuntu runners ship with Docker, so the Testcontainers-based integration tests
-    # (PostgreSQL in a container) work with no extra setup or service containers.
+    # GitHub-hosted ubuntu runners ship with Docker, so the Testcontainers-based tests (PostgreSQL, and RabbitMQ
+    # for the end-to-end tests) work with no extra setup or service containers.
     runs-on: ubuntu-latest
 
     steps:

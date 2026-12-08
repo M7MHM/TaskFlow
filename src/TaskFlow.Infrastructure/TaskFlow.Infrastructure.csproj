@@ -9,6 +9,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      MassTransit is pinned to the 8.x line on purpose: 9.x moved to a commercial license.
+      8.5.12 is the latest 8.x and ships a net10.0 target built against EF Core 10 (Relational 10.0.0).
+      Do not bump to 9.x without a licensing decision; keep all three MassTransit packages on the same version.
+    -->
+    <PackageReference Include="MassTransit" Version="8.5.12" />
+    <PackageReference Include="MassTransit.EntityFrameworkCore" Version="8.5.12" />
+    <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.12" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.1" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
