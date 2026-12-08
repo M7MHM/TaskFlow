@@ -1,5 +1,7 @@
 using TaskFlow.Api.Extensions;
+using TaskFlow.Api.Services;
 using TaskFlow.Application;
+using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,6 +12,9 @@ builder.Services.AddSwaggerWithJwtBearer();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 builder.Services.AddJwtAuthentication();
 builder.Services.AddAuthorization();

@@ -32,4 +32,6 @@ public static class TenantErrors
         Error.Validation(
             "Tenant.SlugInvalidFormat",
             "Tenant slug may contain only lowercase letters, digits and '-', and cannot start or end with '-'.");
+    public static readonly Error SlugAlreadyTaken =
+        Error.Conflict("Tenant.SlugAlreadyTaken", "This slug is already taken.");
 }
