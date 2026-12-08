@@ -30,13 +30,19 @@ namespace TaskFlow.Infrastructure.Persistence
                 typeof(TenantDbContext).Assembly,
                 t => t.Namespace?.EndsWith(".Configurations.TenantData", StringComparison.Ordinal) == true);
 
-            var tenantEntityTypes = modelBuilder.Model.GetEntityTypes()
-                .Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType))
+            var clrTypes = modelBuilder.Model.GetEntityTypes()
                 .Select(t => t.ClrType)
                 .ToList();
 
-            foreach (var clrType in tenantEntityTypes)
+            foreach (var clrType in clrTypes)
             {
+                if (!typeof(ITenantEntity).IsAssignableFrom(clrType))
+                {
+                    throw new InvalidOperationException(
+                        $"'{clrType.Name}' is mapped in TenantDbContext but does not implement ITenantEntity, " +
+                        "so it would be readable across tenants. Implement ITenantEntity or map it in CatalogDbContext.");
+                }
+
                 ApplyTenantFilterMethod.MakeGenericMethod(clrType).Invoke(this, [modelBuilder]);
             }
 

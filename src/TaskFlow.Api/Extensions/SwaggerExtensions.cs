@@ -18,10 +18,7 @@ public static class SwaggerExtensions
                 Description = "Paste the access token only (without the 'Bearer ' prefix).",
             });
 
-            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-            {
-                [new OpenApiSecuritySchemeReference(BearerSchemeId, document)] = [],
-            });
+            options.OperationFilter<AuthorizeOperationFilter>(BearerSchemeId);
         });
 
         return services;

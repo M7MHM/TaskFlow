@@ -100,6 +100,12 @@ public sealed class Project : AggregateRoot, ITenantEntity
         }
 
         var task = new TaskItem(Id, titleResult.Value, priority, dueDateUtc, utcNow);
+
+        if (TenantId != Guid.Empty)
+        {
+            task.SetTenant(TenantId);
+        }
+
         _tasks.Add(task);
 
         return task;
