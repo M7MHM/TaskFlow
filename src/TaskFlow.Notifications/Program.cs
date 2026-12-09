@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Notifications.Endpoints;
+using TaskFlow.Notifications.Health;
 using TaskFlow.Notifications.Messaging;
 using TaskFlow.Notifications.Persistence;
 using TaskFlow.Notifications.Security;
@@ -21,8 +22,9 @@ builder.Services.AddOptions<NotificationsOptions>()
     .ValidateOnStart();
 builder.Services.AddJwtAuthentication();
 
-// MassTransit registers its bus health check here as well, so /health also reports whether the broker is reachable.
-builder.Services.AddHealthChecks();
+// Readiness: this service's database and (registered by MassTransit, see MessagingRegistration) the message bus.
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<NotificationsDbContext>("notifications-db", tags: [HealthEndpoints.ReadyTag]);
 
 var app = builder.Build();
 
@@ -39,7 +41,7 @@ app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health").AllowAnonymous();
+app.MapHealthEndpoints();
 app.MapNotificationEndpoints();
 
 await app.RunAsync();
