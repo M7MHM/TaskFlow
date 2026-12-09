@@ -50,7 +50,7 @@ public sealed class RateLimitingTests(ApiFactory factory)
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var health = await client.GetAsync("/api/health", Ct);
+            var health = await client.GetAsync("/health/live", Ct);
             Assert.Equal(HttpStatusCode.OK, health.StatusCode);
         }
     }

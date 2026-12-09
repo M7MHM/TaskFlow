@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure.Caching;
+using TaskFlow.Infrastructure.HealthChecks;
 using TaskFlow.Infrastructure.Messaging;
 using TaskFlow.Infrastructure.Persistence;
 using TaskFlow.Infrastructure.Persistence.Errors;
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddPersistence(configuration);
         services.AddCaching(configuration);
         services.AddMessaging(configuration);
+        services.AddInfrastructureHealthChecks(configuration);
         return services;
     }
 

@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Infrastructure.HealthChecks;
 using TaskFlow.Infrastructure.Persistence;
 
 namespace TaskFlow.Infrastructure.Messaging;
@@ -34,6 +35,13 @@ internal static class MessagingRegistration
         services.AddMassTransit(bus =>
         {
             bus.SetKebabCaseEndpointNameFormatter();
+
+            // Bus health (connected to the broker, endpoints running) is part of readiness.
+            bus.ConfigureHealthCheckOptions(options =>
+            {
+                options.Name = "message-bus";
+                options.Tags.Add(HealthCheckTags.Ready);
+            });
 
             bus.AddTenantDbContextOutbox();
 
