@@ -90,9 +90,14 @@ public static class DependencyInjection
 
     private static IServiceCollection AddSecurity(this IServiceCollection services)
     {
+        // ValidateOnStart: a missing, too short or publicly known signing secret stops the app at startup instead of
+        // letting it issue (and accept) tokens anyone could forge.
         services.AddOptions<JwtOptions>()
             .BindConfiguration(JwtOptions.SectionName)
             .ValidateDataAnnotations()
+            .Validate(
+                options => !JwtOptions.IsPubliclyKnownSecret(options.Secret),
+                JwtOptions.MissingOrPubliclyKnownSecretMessage)
             .ValidateOnStart();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();

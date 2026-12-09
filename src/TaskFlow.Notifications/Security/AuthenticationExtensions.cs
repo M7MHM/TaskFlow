@@ -12,9 +12,14 @@ public static class AuthenticationExtensions
 
     public static IServiceCollection AddJwtAuthentication(this IServiceCollection services)
     {
+        // ValidateOnStart: a missing, too short or publicly known signing secret stops the service at startup instead of
+        // letting it accept tokens anyone could forge.
         services.AddOptions<JwtSettings>()
             .BindConfiguration(JwtSettings.SectionName)
             .ValidateDataAnnotations()
+            .Validate(
+                settings => !JwtSettings.IsPubliclyKnownSecret(settings.Secret),
+                JwtSettings.MissingOrPubliclyKnownSecretMessage)
             .ValidateOnStart();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

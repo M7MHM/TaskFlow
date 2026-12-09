@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <!-- Development-only store for secrets such as Jwt:Secret, kept outside the repository (dotnet user-secrets). -->
+    <UserSecretsId>80ff0121-e4d1-432e-8745-45b15483ef92</UserSecretsId>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="TaskFlow.Notifications.Tests" />
   </ItemGroup>
