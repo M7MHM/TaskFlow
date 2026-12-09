@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
+using TaskFlow.Application.Common;
 using TaskFlow.Application.Features.Projects;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
 
@@ -119,9 +120,9 @@ public sealed class CachingTests(ApiFactory factory)
         Assert.Equal("Sneaky client", Assert.Single(await GetListAsync(client)).Name);
     }
 
-    private static async Task<List<ProjectSummaryResponse>> GetListAsync(HttpClient client)
+    private static async Task<IReadOnlyList<ProjectSummaryResponse>> GetListAsync(HttpClient client)
     {
-        var projects = await client.GetFromJsonAsync<List<ProjectSummaryResponse>>("/api/projects", Ct);
+        var projects = (await client.GetFromJsonAsync<PagedResponse<ProjectSummaryResponse>>("/api/projects", Ct))?.Items;
         Assert.NotNull(projects);
         return projects;
     }

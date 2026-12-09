@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using TaskFlow.Api.Controllers;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
+using TaskFlow.Application.Common;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Projects;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
@@ -106,7 +107,7 @@ public sealed class RbacTests(ApiFactory factory)
 
         using var memberClient = factory.CreateClient(memberA.AccessToken);
 
-        var list = await memberClient.GetFromJsonAsync<List<ProjectSummaryResponse>>("/api/projects", Ct);
+        var list = (await memberClient.GetFromJsonAsync<PagedResponse<ProjectSummaryResponse>>("/api/projects", Ct))?.Items;
         Assert.NotNull(list);
         Assert.Empty(list);
 

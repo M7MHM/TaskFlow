@@ -7,6 +7,10 @@ using TaskFlow.Infrastructure.Persistence;
 namespace TaskFlow.Infrastructure.Messaging;
 
 /// <summary>Which message transport the bus uses (configuration key <see cref="MessagingRegistration.TransportKey"/>).</summary>
+/// <remarks>
+/// Deliberately duplicated in TaskFlow.Notifications (Messaging/MessagingRegistration): the services share only
+/// TaskFlow.Contracts. Keep the names and the "Messaging:Transport" key identical in both copies.
+/// </remarks>
 public enum MessagingTransport
 {
     /// <summary>RabbitMQ through <c>ConnectionStrings:RabbitMq</c>. The default.</summary>

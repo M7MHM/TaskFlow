@@ -73,6 +73,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         builder.UseSetting("Jwt:Secret", _jwtSecret);
 
+        // Every test client shares one "IP" in TestServer, and the suite registers far more tenants than the production
+        // limit allows per minute. RateLimitingTests proves the limit on a host of its own with a low value.
+        builder.UseSetting("RateLimiting:Auth:PermitLimit", "1000000");
+
         // Empty => HybridCache runs L1-only (in-memory), so tests never touch a developer's local Redis.
         builder.UseSetting("ConnectionStrings:Redis", string.Empty);
 
@@ -214,20 +218,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>
     /// Builds a token with the app's real signing key, issuer and audience, so only the claims decide what happens.
-    /// <paramref name="tenantId"/> null leaves the tenant_id claim out.
+    /// <paramref name="tenantId"/> null leaves the tenant_id claim out; <paramref name="subject"/> null uses a new id;
+    /// <paramref name="role"/> null leaves the role claim out.
     /// </summary>
-    public string CreateToken(string? tenantId)
+    public string CreateToken(string? tenantId, string? subject = null, string? role = "Admin")
     {
         var jwt = Services.GetRequiredService<IOptions<JwtOptions>>().Value;
         var now = DateTime.UtcNow;
 
         var claims = new Dictionary<string, object>
         {
-            [JwtRegisteredClaimNames.Sub] = Guid.NewGuid().ToString(),
+            [JwtRegisteredClaimNames.Sub] = subject ?? Guid.NewGuid().ToString(),
             [JwtRegisteredClaimNames.Email] = "ghost@nowhere.test",
-            [CustomClaims.Role] = "Admin",
             [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
         };
+
+        if (role is not null)
+        {
+            claims[CustomClaims.Role] = role;
+        }
 
         if (tenantId is not null)
         {
@@ -267,6 +276,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Assert.Equal(JsonValueKind.Object, problem.ValueKind);
         Assert.True(problem.TryGetProperty("status", out var status), "ProblemDetails body has no 'status'.");
         Assert.Equal((int)response.StatusCode, status.GetInt32());
+
+        // Every problem, whichever component wrote it, must be traceable to the server logs.
+        Assert.True(problem.TryGetProperty("traceId", out var traceId), "ProblemDetails body has no 'traceId'.");
+        Assert.False(string.IsNullOrWhiteSpace(traceId.GetString()), "ProblemDetails 'traceId' is empty.");
 
         return problem;
     }

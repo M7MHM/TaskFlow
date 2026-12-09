@@ -28,7 +28,7 @@ internal sealed class GetProjectByIdQueryHandler(ITenantDbContext dbContext, ITe
     {
         // The DTO (or null for "not found in this tenant") is cached, never the Result.
         var project = await cache.GetOrCreateAsync(
-            CacheTags.ProjectDetails(request.ProjectId),
+            CacheKeys.ProjectDetails(request.ProjectId),
             async ct => await LoadAsync(request.ProjectId, ct),
             tags: [CacheTags.Projects],
             cancellationToken);

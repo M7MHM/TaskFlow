@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaskFlow.Api.Extensions;
+using TaskFlow.Application.Common;
 using TaskFlow.Application.Features.Projects;
 using TaskFlow.Domain.Users;
 
@@ -13,12 +14,15 @@ namespace TaskFlow.Api.Controllers;
 public sealed class ProjectsController(ISender sender) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType<IReadOnlyList<ProjectSummaryResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<ProjectSummaryResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAll(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = GetProjectsQuery.DefaultPageSize,
         [FromQuery] bool includeArchived = false,
         CancellationToken cancellationToken = default)
     {
-        var result = await sender.Send(new GetProjectsQuery(includeArchived), cancellationToken);
+        var result = await sender.Send(new GetProjectsQuery(page, pageSize, includeArchived), cancellationToken);
         return result.ToActionResult();
     }
 
