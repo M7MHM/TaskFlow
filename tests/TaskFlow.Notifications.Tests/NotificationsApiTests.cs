@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
-using TaskFlow.Notifications.Persistence;
 using TaskFlow.Notifications.Endpoints;
+using TaskFlow.Notifications.Persistence;
 using TaskFlow.Notifications.Tests.Infrastructure;
 
 namespace TaskFlow.Notifications.Tests;
