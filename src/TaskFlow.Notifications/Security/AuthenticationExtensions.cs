@@ -5,6 +5,11 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace TaskFlow.Notifications.Security;
 
+/// <remarks>
+/// Deliberately duplicated from the API (TaskFlow.Api/Extensions/AuthenticationExtensions +
+/// TaskFlow.Infrastructure/Security/JwtOptions): the services share only TaskFlow.Contracts, so this service does not
+/// reference the API's JWT code. Keep the validation rules identical in both copies.
+/// </remarks>
 public static class AuthenticationExtensions
 {
     /// <summary>The claim carrying the caller's tenant id, as issued by the TaskFlow API.</summary>

@@ -15,6 +15,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMessaging(builder.Configuration);
 
 builder.Services.AddProblemDetails();
+builder.Services.AddOptions<NotificationsOptions>()
+    .BindConfiguration(NotificationsOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 builder.Services.AddJwtAuthentication();
 
 // MassTransit registers its bus health check here as well, so /health also reports whether the broker is reachable.
