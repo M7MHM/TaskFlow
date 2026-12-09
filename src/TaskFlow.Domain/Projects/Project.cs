@@ -101,6 +101,8 @@ public sealed class Project : AggregateRoot, ITenantEntity
 
         var task = new TaskItem(Id, titleResult.Value, priority, dueDateUtc, utcNow);
 
+        // Defense in depth: TenantSaveChangesInterceptor stamps every new tenant entity anyway, but a task created on a
+        // loaded project inherits its tenant here too, so it is never tenantless even outside a save.
         if (TenantId != Guid.Empty)
         {
             task.SetTenant(TenantId);
