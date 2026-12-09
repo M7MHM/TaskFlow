@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using MassTransit;
 using MassTransit.Testing;
 using Microsoft.AspNetCore.Hosting;
@@ -26,6 +27,9 @@ namespace TaskFlow.Notifications.Tests.Infrastructure;
 public sealed class NotificationsFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:17").Build();
+
+    // appsettings.json carries no signing secret, so the test host gets its own: random per test run, never committed.
+    private readonly string _jwtSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
 
     public ITestHarness Harness => Services.GetRequiredService<ITestHarness>();
 
@@ -55,6 +59,7 @@ public sealed class NotificationsFactory : WebApplicationFactory<Program>, IAsyn
 
         builder.UseSetting("ConnectionStrings:Notifications", connectionString);
         builder.UseSetting(MessagingRegistration.TransportKey, nameof(MessagingTransport.InMemory));
+        builder.UseSetting("Jwt:Secret", _jwtSecret);
 
         builder.ConfigureTestServices(services =>
         {

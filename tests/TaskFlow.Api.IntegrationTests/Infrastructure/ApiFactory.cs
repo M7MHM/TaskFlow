@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using MassTransit;
 using MassTransit.EntityFrameworkCoreIntegration;
@@ -10,11 +11,16 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Tenants;
 using TaskFlow.Contracts;
 using TaskFlow.Infrastructure.Messaging;
 using TaskFlow.Infrastructure.Persistence;
+using TaskFlow.Infrastructure.Security;
 using Testcontainers.PostgreSql;
 
 namespace TaskFlow.Api.IntegrationTests.Infrastructure;
@@ -31,6 +37,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private const string ProblemJsonMediaType = "application/problem+json";
 
     private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:17").Build();
+
+    // appsettings.json carries no signing secret, so the test host gets its own: random per test run, never committed.
+    private readonly string _jwtSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
 
     public async ValueTask InitializeAsync()
     {
@@ -61,6 +70,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // UseSetting (not ConfigureAppConfiguration) so the value is visible while Program.cs is still
         // registering services: AddInfrastructure reads the connection string eagerly.
         builder.UseSetting("ConnectionStrings:Database", _database.GetConnectionString());
+
+        builder.UseSetting("Jwt:Secret", _jwtSecret);
 
         // Empty => HybridCache runs L1-only (in-memory), so tests never touch a developer's local Redis.
         builder.UseSetting("ConnectionStrings:Redis", string.Empty);
@@ -199,6 +210,40 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(TestContext.Current.CancellationToken);
         return auth ?? throw new InvalidOperationException("Tenant registration returned an empty body.");
+    }
+
+    /// <summary>
+    /// Builds a token with the app's real signing key, issuer and audience, so only the claims decide what happens.
+    /// <paramref name="tenantId"/> null leaves the tenant_id claim out.
+    /// </summary>
+    public string CreateToken(string? tenantId)
+    {
+        var jwt = Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+        var now = DateTime.UtcNow;
+
+        var claims = new Dictionary<string, object>
+        {
+            [JwtRegisteredClaimNames.Sub] = Guid.NewGuid().ToString(),
+            [JwtRegisteredClaimNames.Email] = "ghost@nowhere.test",
+            [CustomClaims.Role] = "Admin",
+            [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
+        };
+
+        if (tenantId is not null)
+        {
+            claims[CustomClaims.TenantId] = tenantId;
+        }
+
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = jwt.Issuer,
+            Audience = jwt.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(jwt.CreateSigningKey(), SecurityAlgorithms.HmacSha256),
+            Claims = claims,
+        });
     }
 
     /// <summary>Creates a client that sends <paramref name="accessToken"/> as a Bearer token on every request.</summary>

@@ -1,5 +1,6 @@
 extern alias Notifications;
 
+using System.Security.Cryptography;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,7 +24,10 @@ public sealed class EndToEndFixture : IAsyncLifetime
 {
     private const string JwtIssuer = "TaskFlow";
     private const string JwtAudience = "TaskFlow";
-    private const string JwtSecret = "END_TO_END_TESTS_ONLY_SHARED_SECRET_0123456789";
+
+    // Generated once per test run and given to BOTH hosts: the Notifications service only accepts tokens signed with
+    // the API's key. Random, so no usable secret is ever committed.
+    private readonly string _jwtSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
 
     private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:17").Build();
     private readonly RabbitMqContainer _broker = new RabbitMqBuilder("rabbitmq:4-management").Build();
@@ -83,14 +87,14 @@ public sealed class EndToEndFixture : IAsyncLifetime
         await _database.DisposeAsync();
     }
 
-    private static void ConfigureShared(IWebHostBuilder builder, string brokerConnectionString)
+    private void ConfigureShared(IWebHostBuilder builder, string brokerConnectionString)
     {
         builder.UseSetting("Messaging:Transport", "RabbitMq");
         builder.UseSetting("ConnectionStrings:RabbitMq", brokerConnectionString);
 
         builder.UseSetting("Jwt:Issuer", JwtIssuer);
         builder.UseSetting("Jwt:Audience", JwtAudience);
-        builder.UseSetting("Jwt:Secret", JwtSecret);
+        builder.UseSetting("Jwt:Secret", _jwtSecret);
 
         // Production does not block startup on the broker; here host start waits until the bus is connected and its
         // queues/exchanges are declared, so the test never races the topology setup.
