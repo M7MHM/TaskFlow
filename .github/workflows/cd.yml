@@ -1,0 +1,134 @@
+# CD: on every push to main and every v* tag, prove the whole system works in docker compose, then publish the
+# images to GitHub Container Registry:
+#   ghcr.io/<owner>/taskflow-api, ghcr.io/<owner>/taskflow-notifications, ghcr.io/<owner>/taskflow-migrator
+# Tags: the short commit SHA always; `latest` on main; the version (v1.2.3 -> 1.2.3) on v* tags.
+#
+# The `deploy` job is a disabled template. To enable it, add these repository secrets and remove `if: false`:
+#   SERVER_HOST  host name or IP of the Docker host
+#   SERVER_USER  SSH user on that host (member of the docker group)
+#   SSH_KEY      private key for that user (the public key in its ~/.ssh/authorized_keys)
+#   JWT_SECRET   token signing secret (48 random bytes, Base64); the same value for the API and Notifications
+name: CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  smoke-test:
+    name: Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate a throwaway JWT secret
+        run: |
+          secret="$(openssl rand -base64 48 | tr -d '\n')"
+          echo "::add-mask::$secret"
+          echo "JWT_SECRET=$secret" > .env
+
+      - name: Build and start the system
+        run: docker compose up -d --build
+
+      # The script first waits (up to READY_TIMEOUT seconds) for /health/ready on both services.
+      - name: Smoke test (register -> project -> task -> complete -> notification)
+        run: bash deploy/smoke-test.sh http://localhost:8080 http://localhost:8081
+        env:
+          READY_TIMEOUT: "300"
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  publish:
+    name: Publish ${{ matrix.image }}
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: taskflow-api
+            dockerfile: src/TaskFlow.Api/Dockerfile
+          - image: taskflow-notifications
+            dockerfile: src/TaskFlow.Notifications/Dockerfile
+          - image: taskflow-migrator
+            dockerfile: deploy/migrator/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      # Registry paths must be lowercase; github.repository_owner keeps the account's casing.
+      - name: Lowercase owner
+        id: owner
+        run: echo "name=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ steps.owner.outputs.name }}/${{ matrix.image }}
+          tags: |
+            type=sha,format=short,prefix=
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{version}}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    name: Deploy (disabled template)
+    needs: publish
+    if: false
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - run: echo "Template only. See the header of this file for the secrets it needs."
+      # - name: Deploy over SSH
+      #   uses: appleboy/ssh-action@v1
+      #   with:
+      #     host: ${{ secrets.SERVER_HOST }}
+      #     username: ${{ secrets.SERVER_USER }}
+      #     key: ${{ secrets.SSH_KEY }}
+      #     envs: JWT_SECRET,IMAGE_PREFIX,IMAGE_TAG
+      #     script: |
+      #       set -euo pipefail
+      #       cd ~/taskflow                      # holds docker-compose.yml and deploy/ from this repository
+      #       umask 077 && printf 'JWT_SECRET=%s\n' "$JWT_SECRET" > .env
+      #       docker compose pull
+      #       docker compose run --rm migrator   # applies all migrations, exits 0
+      #       docker compose up -d --no-build --wait
+      #   env:
+      #     JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      #     IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/taskflow   # lowercase it as in `publish`
+      #     IMAGE_TAG: latest                                                # or the short SHA / version tag

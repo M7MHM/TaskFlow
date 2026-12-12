@@ -1,4 +1,5 @@
 using MassTransit;
+using TaskFlow.Notifications.Health;
 using TaskFlow.Notifications.Persistence;
 
 namespace TaskFlow.Notifications.Messaging;
@@ -31,6 +32,13 @@ public static class MessagingRegistration
 
         services.AddMassTransit(bus =>
         {
+            // Bus health (connected to the broker, consumer endpoint running) is part of readiness.
+            bus.ConfigureHealthCheckOptions(options =>
+            {
+                options.Name = "message-bus";
+                options.Tags.Add(HealthEndpoints.ReadyTag);
+            });
+
             // Kebab-case queue names, prefixed with the service name so queues of different services never collide on
             // a shared broker. Every service that subscribes gets its own queue bound to the event's exchange.
             bus.SetEndpointNameFormatter(new KebabCaseEndpointNameFormatter(EndpointPrefix, includeNamespace: false));

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Notifications.Endpoints;
 using TaskFlow.Notifications.Persistence;
@@ -117,12 +118,30 @@ public sealed class NotificationsApiTests(NotificationsFactory factory)
     }
 
     [Fact]
-    public async Task Health_IsAnonymous()
+    public async Task HealthLive_IsAnonymous_AndRunsNoCheck()
     {
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/health", Ct);
+        var response = await client.GetAsync("/health/live", Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var health = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Empty(health.GetProperty("checks").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task HealthReady_IsAnonymous_AndReportsTheDatabaseAndTheBus()
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/health/ready", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var health = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var checks = health.GetProperty("checks").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("name").GetString()!, c => c.GetProperty("status").GetString());
+
+        Assert.Equal("Healthy", checks["notifications-db"]);
+        Assert.Equal("Healthy", checks["message-bus"]);
     }
 }

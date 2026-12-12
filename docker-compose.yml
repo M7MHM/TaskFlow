@@ -1,33 +1,127 @@
+# The whole system with one command:   cp .env.example .env   (set JWT_SECRET)   then   docker compose up --build
+# Infrastructure only, for `dotnet run`: docker compose up -d postgres redis rabbitmq
+#
+# All application configuration comes from environment variables (ConnectionStrings__*, Jwt__Secret, ...).
+# The only required value is JWT_SECRET (in .env, never committed). The database and broker credentials below are
+# LOCAL defaults that match appsettings.json for `dotnet run`; override them in .env for anything shared.
+
+name: taskflow
+
+x-app-health: &app-health
+  test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 20s
+
 services:
   postgres:
     image: postgres:17
-    container_name: taskflow-db
     environment:
-      POSTGRES_USER: taskflow
-      POSTGRES_PASSWORD: taskflow
+      POSTGRES_USER: ${POSTGRES_USER:-taskflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taskflow}
       POSTGRES_DB: taskflow
     ports:
       - "5432:5432"
     volumes:
       - taskflow-db-data:/var/lib/postgresql/data
+      # Creates taskflow_notifications on first start (database-per-service on one server).
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d taskflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   redis:
     image: redis:7-alpine
-    container_name: taskflow-redis
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   # Message broker between the API (publisher, through its outbox) and the Notifications service (consumer).
-  # Management UI: http://localhost:15672 (guest/guest; the guest user only works from localhost, fine for dev).
+  # Management UI: http://localhost:15672. Not "guest": RabbitMQ only lets guest connect from localhost, and the
+  # services connect from other containers.
   rabbitmq:
     image: rabbitmq:4-management
-    container_name: taskflow-rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-taskflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-taskflow}
     ports:
       - "5672:5672"
       - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  # Applies every EF Core migration, then exits 0. The services start only after it succeeded.
+  migrator:
+    build:
+      context: .
+      dockerfile: deploy/migrator/Dockerfile
+    image: ${IMAGE_PREFIX:-taskflow}-migrator:${IMAGE_TAG:-local}
+    environment:
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=taskflow;Username=${POSTGRES_USER:-taskflow};Password=${POSTGRES_PASSWORD:-taskflow}
+      ConnectionStrings__Notifications: Host=postgres;Port=5432;Database=taskflow_notifications;Username=${POSTGRES_USER:-taskflow};Password=${POSTGRES_PASSWORD:-taskflow}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: src/TaskFlow.Api/Dockerfile
+    image: ${IMAGE_PREFIX:-taskflow}-api:${IMAGE_TAG:-local}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AllowedHosts: ${ALLOWED_HOSTS:-localhost}
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=taskflow;Username=${POSTGRES_USER:-taskflow};Password=${POSTGRES_PASSWORD:-taskflow}
+      ConnectionStrings__Redis: redis:6379
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-taskflow}:${RABBITMQ_PASSWORD:-taskflow}@rabbitmq:5672
+      Messaging__Transport: RabbitMq
+      Jwt__Secret: ${JWT_SECRET:?set JWT_SECRET in .env}
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *app-health
+    restart: unless-stopped
+
+  notifications:
+    build:
+      context: .
+      dockerfile: src/TaskFlow.Notifications/Dockerfile
+    image: ${IMAGE_PREFIX:-taskflow}-notifications:${IMAGE_TAG:-local}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AllowedHosts: ${ALLOWED_HOSTS:-localhost}
+      ConnectionStrings__Notifications: Host=postgres;Port=5432;Database=taskflow_notifications;Username=${POSTGRES_USER:-taskflow};Password=${POSTGRES_PASSWORD:-taskflow}
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-taskflow}:${RABBITMQ_PASSWORD:-taskflow}@rabbitmq:5672
+      Messaging__Transport: RabbitMq
+      # The SAME secret as the API: this service only accepts tokens the API issued.
+      Jwt__Secret: ${JWT_SECRET:?set JWT_SECRET in .env}
+    ports:
+      - "8081:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *app-health
+    restart: unless-stopped
 
 volumes:
   taskflow-db-data:

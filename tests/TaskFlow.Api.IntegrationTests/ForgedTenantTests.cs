@@ -90,7 +90,7 @@ public sealed class ForgedTenantTests(ApiFactory factory)
     {
         using var client = factory.CreateClient(factory.CreateToken(tenantClaim));
 
-        var response = await client.GetAsync("/api/health", Ct);
+        var response = await client.GetAsync("/health/live", Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

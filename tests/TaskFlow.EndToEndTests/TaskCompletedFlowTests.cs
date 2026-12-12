@@ -9,7 +9,8 @@ namespace TaskFlow.EndToEndTests;
 /// API (command, outbox, delivery to RabbitMQ) → RabbitMQ → Notifications service (inbox, consumer, own database)
 /// → Notifications HTTP API (JWT from the API, tenant-scoped read).
 /// </summary>
-public sealed class TaskCompletedFlowTests(EndToEndFixture fixture) : IClassFixture<EndToEndFixture>
+[Collection(EndToEndCollection.Name)]
+public sealed class TaskCompletedFlowTests(EndToEndFixture fixture)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

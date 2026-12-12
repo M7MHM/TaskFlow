@@ -1,0 +1,19 @@
+# Build context is the repository root: send only what the images need.
+**/bin/
+**/obj/
+**/TestResults/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/*.user
+**/node_modules/
+.git/
+.github/
+tests/
+TestResults/
+*.md
+docker-compose*.yml
+# Secrets never enter an image.
+.env
+.env.*
+**/secrets.json
