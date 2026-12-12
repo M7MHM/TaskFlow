@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Notifications.Endpoints;
+using TaskFlow.Notifications.Persistence;
 using TaskFlow.Notifications.Tests.Infrastructure;
 
 namespace TaskFlow.Notifications.Tests;
@@ -51,6 +54,32 @@ public sealed class NotificationsApiTests(NotificationsFactory factory)
 
         Assert.NotNull(notifications);
         Assert.Empty(notifications);
+    }
+
+    [Fact]
+    public async Task ResponseSize_IsCappedBy_NotificationsMaxResults_NewestFirst()
+    {
+        var tenantId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var events = Enumerable.Range(0, 3).Select(i => NotificationsFactory.NewEvent(tenantId, $"Task {i}")).ToList();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            db.Notifications.AddRange(events.Select((e, i) => Notification.ForCompletedTask(e, now.AddSeconds(i))));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using var capped = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Notifications:MaxResults", "2"));
+        using var client = capped.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", factory.CreateToken(tenantId.ToString()));
+
+        var notifications = await client.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications", Ct);
+
+        Assert.NotNull(notifications);
+        Assert.Equal([events[2].TaskId, events[1].TaskId], notifications.Select(n => n.TaskId));
     }
 
     [Fact]

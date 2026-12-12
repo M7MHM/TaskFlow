@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
+using TaskFlow.Application.Common;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Projects;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
@@ -97,8 +99,19 @@ public sealed class AuthTests(ApiFactory factory)
         var projects = await authenticated.GetAsync("/api/projects", Ct);
 
         Assert.Equal(HttpStatusCode.OK, projects.StatusCode);
-        var list = await projects.Content.ReadFromJsonAsync<List<ProjectSummaryResponse>>(Ct);
+        var list = (await projects.Content.ReadFromJsonAsync<PagedResponse<ProjectSummaryResponse>>(Ct))?.Items;
         Assert.NotNull(list);
+    }
+
+    [Fact]
+    public async Task IssuedToken_HasATimeOrderedVersion7Jti()
+    {
+        var tenant = await factory.RegisterTenantAsync("jti");
+
+        var jti = new JsonWebToken(tenant.AccessToken).Id;
+
+        Assert.True(Guid.TryParse(jti, out var id), "jti should be a Guid.");
+        Assert.Equal(7, id.Version);
     }
 
     [Fact]

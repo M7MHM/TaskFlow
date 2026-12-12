@@ -2,10 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure.Caching;
 using TaskFlow.Infrastructure.Messaging;
 using TaskFlow.Infrastructure.Persistence;
+using TaskFlow.Infrastructure.Persistence.Errors;
 using TaskFlow.Infrastructure.Persistence.Interceptors;
 using TaskFlow.Infrastructure.Security;
 using TaskFlow.Infrastructure.Tenancy;
@@ -35,11 +37,18 @@ public static class DependencyInjection
         //    when one is registered. Without Redis the cache is L1-only, which is fine for a single instance,
         //    development and tests.
         // HybridCache also prevents cache stampedes: concurrent misses for the same key run the factory once.
-        services.AddHybridCache(options => options.DefaultEntryOptions = new HybridCacheEntryOptions
-        {
-            Expiration = TimeSpan.FromMinutes(5),
-            LocalCacheExpiration = TimeSpan.FromMinutes(1),
-        });
+        services.AddOptions<CachingOptions>()
+            .BindConfiguration(CachingOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddHybridCache();
+        services.AddOptions<HybridCacheOptions>()
+            .Configure<IOptions<CachingOptions>>((hybrid, caching) => hybrid.DefaultEntryOptions = new HybridCacheEntryOptions
+            {
+                Expiration = caching.Value.Expiration,
+                LocalCacheExpiration = caching.Value.LocalExpiration,
+            });
 
         var redisConnectionString = configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
@@ -70,6 +79,9 @@ public static class DependencyInjection
             .AddInterceptors(sp.GetRequiredService<DomainEventsDispatcherInterceptor>()));
 
         services.AddScoped<ICatalogDbContext>(sp => sp.GetRequiredService<CatalogDbContext>());
+
+        // Stateless: maps a unique-index violation (the losing side of a race) to the error of the field that collided.
+        services.AddSingleton<IUniqueConstraintMapper, NpgsqlUniqueConstraintMapper>();
 
         services.AddScoped<TenantSaveChangesInterceptor>();
 

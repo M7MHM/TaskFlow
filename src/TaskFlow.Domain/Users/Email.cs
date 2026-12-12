@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using TaskFlow.Domain.Common;
 
 namespace TaskFlow.Domain.Users;
@@ -34,6 +35,11 @@ public sealed record Email
 
     public override string ToString() => Value;
 
+    /// <summary>
+    /// RFC-style parsing by <see cref="MailAddress"/>, plus what it allows but a deliverable address never has: a display
+    /// name or comments around the address, a dotless domain ("ann@localhost"), or a domain that is not a valid host
+    /// name ("ann@-.com", one-letter top-level domains such as "a@b.c").
+    /// </summary>
     private static bool HasValidFormat(string email)
     {
         if (email.Any(char.IsWhiteSpace))
@@ -41,13 +47,26 @@ public sealed record Email
             return false;
         }
 
-        var atIndex = email.IndexOf('@');
-        if (atIndex <= 0 || atIndex != email.LastIndexOf('@'))
+        // The parsed address must be the whole input: "Ann <ann@example.com>" parses, but is not a bare address.
+        if (!MailAddress.TryCreate(email, out var parsed)
+            || !string.Equals(parsed.Address, email, StringComparison.Ordinal))
         {
             return false;
         }
 
-        var domain = email[(atIndex + 1)..];
-        return domain.Contains('.') && domain[0] != '.' && domain[^1] != '.';
+        var labels = parsed.Host.Split('.');
+
+        return labels.Length >= 2
+               && labels.All(IsValidHostLabel)
+               && labels[^1].Length >= 2
+               && !labels[^1].All(char.IsAsciiDigit);
     }
+
+    // RFC 1123 host label: 1-63 letters, digits or '-', not starting or ending with '-'. char.IsLetterOrDigit (not
+    // ASCII-only) so internationalized domain names written in Unicode are still accepted.
+    private static bool IsValidHostLabel(string label) =>
+        label.Length is >= 1 and <= 63
+        && label[0] != '-'
+        && label[^1] != '-'
+        && label.All(c => char.IsLetterOrDigit(c) || c == '-');
 }

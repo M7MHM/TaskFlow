@@ -142,8 +142,24 @@ public sealed class ValueObjectTests
     [InlineData("ann@example.com.")] // domain ends with '.'
     [InlineData("ann lee@example.com")] // inner whitespace
     [InlineData("ann@exa\tmple.com")] // inner whitespace
+    [InlineData("a@-.com")] // domain label starts with '-'
+    [InlineData("a@example-.com")] // domain label ends with '-'
+    [InlineData("a@b.c")] // one-letter top-level domain
+    [InlineData("a@example.123")] // numeric top-level domain
+    [InlineData("a@exa..mple.com")] // empty domain label
+    [InlineData("a@exa_mple.com")] // '_' is not allowed in a host name
+    [InlineData("Ann <ann@example.com>")] // display name: not a bare address
     public void EmailCreate_InvalidFormat_ReturnsEmailInvalidFormat(string value) =>
         AssertFailure(Email.Create(value), "User.EmailInvalidFormat");
+
+    [Theory]
+    [InlineData("a@b.co")]
+    [InlineData("first.last+tag@sub.example.org")]
+    [InlineData("o'brien@example.ie")]
+    [InlineData("ann@my-company.example.com")]
+    [InlineData("ann@xn--bcher-kva.example")]
+    public void EmailCreate_ValidFormat_Succeeds(string value) =>
+        Assert.Equal(value, AssertSuccess(Email.Create(value)).Value);
 
     [Fact]
     public void Email_SameAddressDifferentCase_AreEqual() =>

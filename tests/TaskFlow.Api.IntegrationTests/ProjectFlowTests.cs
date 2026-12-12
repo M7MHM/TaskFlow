@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
@@ -29,12 +30,14 @@ public sealed class ProjectFlowTests(ApiFactory factory)
         Assert.NotNull(create.Headers.Location);
         Assert.EndsWith($"/api/projects/{projectId}", create.Headers.Location.ToString(), StringComparison.OrdinalIgnoreCase);
 
-        // Add task with a non-UTC offset: the API must normalize it to UTC.
+        // Add task with a non-UTC offset: the API must normalize it to UTC. Relative to today: due dates must lie
+        // within the allowed range (at most one year back), so a fixed calendar date would expire.
+        var dueDay = DateTime.UtcNow.Date.AddDays(30);
         var taskId = await client.AddTaskAsync(
             projectId,
             "Ship landing page",
             priority: "High",
-            dueDate: "2026-12-20T10:00:00+02:00");
+            dueDate: dueDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T10:00:00+02:00");
 
         var start = await client.PostAsync($"/api/projects/{projectId}/tasks/{taskId}/start", content: null, Ct);
         Assert.Equal(HttpStatusCode.NoContent, start.StatusCode);
@@ -54,7 +57,7 @@ public sealed class ProjectFlowTests(ApiFactory factory)
         Assert.NotNull(task.CompletedAtUtc);
 
         Assert.NotNull(task.DueDateUtc);
-        Assert.Equal(new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc), task.DueDateUtc.Value);
+        Assert.Equal(DateTime.SpecifyKind(dueDay.AddHours(8), DateTimeKind.Utc), task.DueDateUtc.Value);
         Assert.Equal(DateTimeKind.Utc, task.DueDateUtc.Value.Kind);
     }
 

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using TaskFlow.Api.Extensions;
 
 namespace TaskFlow.Api.Infrastructure;
 
@@ -19,7 +20,7 @@ internal sealed class GlobalExceptionHandler(
         // Generic message only: exception text and stack traces must never reach the client.
         var problem = new ProblemDetails
         {
-            Title = "Server error",
+            Title = ResultExtensions.Titles.ServerError,
             Detail = "An unexpected error occurred.",
             Status = StatusCodes.Status500InternalServerError,
         };

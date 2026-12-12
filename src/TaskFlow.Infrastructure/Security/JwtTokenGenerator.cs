@@ -38,7 +38,8 @@ internal sealed class JwtTokenGenerator : IJwtTokenGenerator
                 [JwtRegisteredClaimNames.Email] = email,
                 [CustomClaims.Role] = role.ToString(),
                 [CustomClaims.TenantId] = tenantId.ToString(),
-                [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
+                // Version 7: time-ordered, so token ids sort by issue time in logs and in any future revocation list.
+                [JwtRegisteredClaimNames.Jti] = Guid.CreateVersion7().ToString(),
             },
         };
 

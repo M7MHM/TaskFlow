@@ -51,7 +51,8 @@ internal sealed class AddMemberCommandHandler(
 
         var email = emailResult.Value;
 
-        // Emails are unique across ALL tenants: login is by email only.
+        // Emails are unique across ALL tenants, intentionally: login is by email only (no tenant picker), so one email
+        // must identify exactly one user. A person in two organizations needs two addresses (or a future membership model).
         var emailTaken = await dbContext.Users
             .AnyAsync(u => u.Email == email, cancellationToken);
 

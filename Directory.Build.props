@@ -7,4 +7,14 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <!--
+    Enforce the .editorconfig code-style rules marked as warnings (file-scoped namespaces, unnecessary usings) on build.
+    IDE0005 is only reported when documentation generation is on; CS1591 (missing XML comment) is not a goal here.
+  -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
 </Project>

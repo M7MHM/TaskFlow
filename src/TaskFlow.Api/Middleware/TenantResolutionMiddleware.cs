@@ -1,22 +1,25 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Domain.Users;
+using TaskFlow.Infrastructure.Caching;
 
 namespace TaskFlow.Api.Middleware;
 
-internal sealed class TenantResolutionMiddleware(RequestDelegate next)
+internal sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<CachingOptions> cachingOptions)
 {
     private const string InactiveOrUnknownTenantDetail = "The organization is inactive or unknown.";
 
-    // 30 seconds: deactivating a tenant locks out its still-unexpired tokens within half a minute, while an active
-    // tenant costs at most one catalog query per 30 seconds instead of one on every request.
-    // LocalCacheExpiration is set too: left out, the in-process (L1) copy would use the app-wide default and outlive
-    // the 30 seconds.
-    private static readonly HybridCacheEntryOptions TenantActiveEntryOptions = new()
+    // Caching:TenantStatusExpiration (default 30 seconds): deactivating a tenant locks out its still-unexpired tokens
+    // within that time, while an active tenant costs at most one catalog query per interval instead of one per request.
+    // LocalCacheExpiration is set too: left out, the in-process (L1) copy would use the app-wide default and outlive it.
+    private readonly HybridCacheEntryOptions _tenantActiveEntryOptions = new()
     {
-        Expiration = TimeSpan.FromSeconds(30),
-        LocalCacheExpiration = TimeSpan.FromSeconds(30),
+        Expiration = cachingOptions.Value.TenantStatusExpiration,
+        LocalCacheExpiration = cachingOptions.Value.TenantStatusExpiration,
     };
 
     /// <summary>
@@ -58,6 +61,20 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
             return;
         }
 
+        // ICurrentUser parses these on demand inside handlers; rejecting malformed values here means it never throws
+        // half-way through a use case. (Only our own key signs tokens, so this guards against bugs, not attackers.)
+        if (!Guid.TryParse(context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId) || userId == Guid.Empty)
+        {
+            await WriteUnauthorizedAsync(context, "Token has no valid subject.");
+            return;
+        }
+
+        if (!IsKnownRole(context.User.FindFirst(CustomClaims.Role)?.Value))
+        {
+            await WriteUnauthorizedAsync(context, "Token has no valid role.");
+            return;
+        }
+
         // A valid signature only proves the token was issued with our key at some point: the tenant must also exist in
         // the catalog and still be active. Unknown and inactive get the same answer on purpose, so a caller cannot
         // probe which tenant ids exist.
@@ -72,7 +89,11 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
         await next(context);
     }
 
-    private static ValueTask<bool> IsActiveTenantAsync(
+    // Names only (ordinal): Enum.TryParse would also accept numbers such as "1" or "42".
+    private static bool IsKnownRole(string? role) =>
+        role is not null && Enum.GetNames<UserRole>().Contains(role, StringComparer.Ordinal);
+
+    private ValueTask<bool> IsActiveTenantAsync(
         Guid tenantId,
         ICatalogDbContext catalog,
         HybridCache cache,
@@ -82,7 +103,7 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
             (catalog, tenantId),
             static async (state, token) =>
                 await state.catalog.Tenants.AnyAsync(t => t.Id == state.tenantId && t.IsActive, token),
-            TenantActiveEntryOptions,
+            _tenantActiveEntryOptions,
             cancellationToken: cancellationToken);
 
     private static Task WriteUnauthorizedAsync(HttpContext context, string detail) =>

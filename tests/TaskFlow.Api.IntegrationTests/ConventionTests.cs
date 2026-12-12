@@ -96,7 +96,7 @@ public sealed class ConventionTests
 
         public Guid TenantId { get; private set; }
 
-        public void SetTenant(Guid TenantId) => this.TenantId = TenantId;
+        public void SetTenant(Guid tenantId) => TenantId = tenantId;
     }
 
     private sealed class LeakyContext() : DbContext(Options<LeakyContext>())

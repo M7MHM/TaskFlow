@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
+using TaskFlow.Application.Common;
 using TaskFlow.Application.Features.Projects;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
 
@@ -19,8 +20,8 @@ public sealed class TenantIsolationTests(ApiFactory factory)
 
         var projectId = await clientA.CreateProjectAsync("Tenant A secret project");
 
-        var projectsA = await clientA.GetFromJsonAsync<List<ProjectSummaryResponse>>("/api/projects", Ct);
-        var projectsB = await clientB.GetFromJsonAsync<List<ProjectSummaryResponse>>("/api/projects", Ct);
+        var projectsA = (await clientA.GetFromJsonAsync<PagedResponse<ProjectSummaryResponse>>("/api/projects", Ct))?.Items;
+        var projectsB = (await clientB.GetFromJsonAsync<PagedResponse<ProjectSummaryResponse>>("/api/projects", Ct))?.Items;
 
         Assert.NotNull(projectsA);
         Assert.Equal(projectId, Assert.Single(projectsA).Id);

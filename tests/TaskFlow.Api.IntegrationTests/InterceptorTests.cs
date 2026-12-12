@@ -5,6 +5,7 @@ using TaskFlow.Api.IntegrationTests.Infrastructure;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Features.Projects;
 using TaskFlow.Domain.Projects;
+using TaskFlow.Domain.Tenants;
 using TaskFlow.Infrastructure.Persistence;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
 
@@ -73,6 +74,31 @@ public sealed class InterceptorTests(ApiFactory factory)
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(Ct));
         Assert.Equal("Tenant has not been resolved for this request.", ex.Message);
+    }
+
+    [Fact]
+    public async Task SynchronousSaveChanges_IsRefused_OnBothContexts_AndNothingIsWritten()
+    {
+        // Domain events are dispatched asynchronously; a synchronous save would have to block on them.
+        var slug = $"sync-{Guid.NewGuid():N}"[..20];
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            catalog.Tenants.Add(Tenant.Create("Sync save", slug, DateTime.UtcNow).Value);
+
+            var ex = Assert.Throws<NotSupportedException>(() => catalog.SaveChanges());
+            Assert.Equal("Use SaveChangesAsync: domain events are dispatched asynchronously.", ex.Message);
+
+            var tenantData = EnterTenant(scope, Guid.NewGuid());
+            Assert.Throws<NotSupportedException>(() => tenantData.SaveChanges());
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            Assert.False(await catalog.Tenants.AnyAsync(t => t.Slug == TenantSlug.Create(slug).Value, Ct));
+        }
     }
 
     private async Task<(HttpClient ClientA, Guid ProjectId, Guid TenantB)> ArrangeAsync()

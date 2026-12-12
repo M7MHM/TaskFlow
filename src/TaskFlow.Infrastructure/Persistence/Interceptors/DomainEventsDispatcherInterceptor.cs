@@ -32,12 +32,10 @@ namespace TaskFlow.Infrastructure.Persistence.Interceptors;
 /// </remarks>
 internal sealed class DomainEventsDispatcherInterceptor(IPublisher publisher) : SaveChangesInterceptor
 {
-    public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
-    {
-        DispatchDomainEventsAsync(eventData.Context, CancellationToken.None).GetAwaiter().GetResult();
-
-        return base.SavingChanges(eventData, result);
-    }
+    // Synchronous SaveChanges would have to block on async handlers (sync-over-async: thread-pool starvation and
+    // deadlock risk), so it is refused outright. Nothing in the solution calls it; MassTransit's outbox saves async too.
+    public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result) =>
+        throw new NotSupportedException("Use SaveChangesAsync: domain events are dispatched asynchronously.");
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,

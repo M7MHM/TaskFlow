@@ -1,13 +1,9 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+namespace TaskFlow.Domain.Common;
 
-namespace TaskFlow.Domain.Common
+/// <summary>An entity owned by exactly one tenant: filtered by tenant on read and stamped/guarded on write.</summary>
+public interface ITenantEntity
 {
-    public interface ITenantEntity
-    {
-        Guid TenantId { get; }
-        void SetTenant(Guid TenantId);
-    }
+    Guid TenantId { get; }
+
+    void SetTenant(Guid tenantId);
 }

@@ -52,6 +52,8 @@ public sealed class TaskItem : Entity, ITenantEntity
         return Result.Success();
     }
 
+    // Todo -> Done directly is allowed on purpose: small tasks are often finished without ever being "started", and
+    // forcing a Start first would add a request without protecting any invariant. Only Done -> Done is rejected.
     internal Result Complete(DateTime utcNow)
     {
         if (Status == TaskItemStatus.Done)

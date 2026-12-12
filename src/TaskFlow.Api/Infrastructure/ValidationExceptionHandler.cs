@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using TaskFlow.Api.Extensions;
 
 namespace TaskFlow.Api.Infrastructure;
 
@@ -24,7 +25,7 @@ internal sealed class ValidationExceptionHandler(IProblemDetailsService problemD
 
         var problem = new ValidationProblemDetails(errors)
         {
-            Title = "Validation failed",
+            Title = ResultExtensions.Titles.Validation,
             Detail = "One or more validation errors occurred.",
             Status = StatusCodes.Status400BadRequest,
         };

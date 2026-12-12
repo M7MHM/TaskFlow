@@ -30,6 +30,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasConversion(email => email.Value, value => Email.Create(value).Value)
             .HasMaxLength(Email.MaxLength)
             .IsRequired();
+        // Unique across ALL tenants on purpose: login is by email only, so an email must identify exactly one user.
         builder.HasIndex(u => u.Email).IsUnique();
 
         builder.Property(u => u.PasswordHash)
