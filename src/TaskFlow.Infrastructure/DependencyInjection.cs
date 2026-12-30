@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantProvider>(sp => sp.GetRequiredService<TenantProvider>());
         services.AddScoped<ITenantSetter>(sp => sp.GetRequiredService<TenantProvider>());
         services.AddScoped<ITenantStatus, TenantStatus>();
+        services.AddSingleton<ITenantRunner, TenantRunner>();
         services.AddPersistence(configuration);
         services.AddCaching(configuration);
         services.AddMessaging(configuration);
