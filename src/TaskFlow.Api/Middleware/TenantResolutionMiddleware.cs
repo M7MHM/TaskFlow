@@ -1,33 +1,18 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Hybrid;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Domain.Users;
-using TaskFlow.Infrastructure.Caching;
 
 namespace TaskFlow.Api.Middleware;
 
-internal sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<CachingOptions> cachingOptions)
+internal sealed class TenantResolutionMiddleware(RequestDelegate next)
 {
     private const string InactiveOrUnknownTenantDetail = "The organization is inactive or unknown.";
-
-    // Also how long a deactivated tenant's tokens keep working. Both values are set because the in-process copy would
-    // otherwise use the longer app-wide default.
-    private readonly HybridCacheEntryOptions _tenantActiveEntryOptions = new()
-    {
-        Expiration = cachingOptions.Value.TenantStatusExpiration,
-        LocalCacheExpiration = cachingOptions.Value.TenantStatusExpiration,
-    };
-
-    internal static string TenantActiveCacheKey(Guid tenantId) => $"catalog:tenant-active:{tenantId}";
 
     public async Task InvokeAsync(
         HttpContext context,
         ITenantSetter tenantSetter,
-        ICatalogDbContext catalog,
-        HybridCache cache)
+        ITenantStatus tenantStatus)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
@@ -61,7 +46,7 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<
             return;
         }
 
-        if (!await IsActiveTenantAsync(tenantId, catalog, cache, context.RequestAborted))
+        if (!await tenantStatus.IsActiveAsync(tenantId, context.RequestAborted))
         {
             await WriteUnauthorizedAsync(context, InactiveOrUnknownTenantDetail);
             return;
@@ -74,19 +59,6 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<
 
     private static bool IsKnownRole(string? role) =>
         role is not null && Enum.GetNames<UserRole>().Contains(role, StringComparer.Ordinal);
-
-    private ValueTask<bool> IsActiveTenantAsync(
-        Guid tenantId,
-        ICatalogDbContext catalog,
-        HybridCache cache,
-        CancellationToken cancellationToken) =>
-        cache.GetOrCreateAsync(
-            TenantActiveCacheKey(tenantId),
-            (catalog, tenantId),
-            static async (state, token) =>
-                await state.catalog.Tenants.AnyAsync(t => t.Id == state.tenantId && t.IsActive, token),
-            _tenantActiveEntryOptions,
-            cancellationToken: cancellationToken);
 
     private static Task WriteUnauthorizedAsync(HttpContext context, string detail) =>
         Results.Problem(
