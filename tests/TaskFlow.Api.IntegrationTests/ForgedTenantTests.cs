@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
-using TaskFlow.Api.Middleware;
 using TaskFlow.Infrastructure.Persistence;
+using TaskFlow.Infrastructure.Tenancy;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
 
 namespace TaskFlow.Api.IntegrationTests;
@@ -75,7 +75,7 @@ public sealed class ForgedTenantTests(ApiFactory factory)
 
         // Instead of waiting out the TTL.
         await factory.Services.GetRequiredService<HybridCache>()
-            .RemoveAsync(TenantResolutionMiddleware.TenantActiveCacheKey(tenant.TenantId), Ct);
+            .RemoveAsync(TenantStatus.CacheKey(tenant.TenantId), Ct);
 
         var afterDeactivation = await client.GetAsync("/api/projects", Ct);
 
