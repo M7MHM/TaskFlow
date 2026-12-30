@@ -26,7 +26,6 @@ public sealed class UsersController(ISender sender) : ControllerBase
             return result.ToProblem();
         }
 
-        // No GET endpoint for a single user exists yet, so there is no Location to point at.
         return StatusCode(StatusCodes.Status201Created, new IdResponse(result.Value));
     }
 }

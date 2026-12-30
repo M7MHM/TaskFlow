@@ -21,10 +21,8 @@ public sealed record AddTaskCommand(
 
 internal sealed class AddTaskCommandValidator : AbstractValidator<AddTaskCommand>
 {
-    /// <summary>How many years in the past a due date may lie (back-dating a recently missed deadline is legitimate).</summary>
     internal const int MaxYearsInPast = 1;
 
-    /// <summary>How many years ahead a due date may lie; anything later is almost certainly a typo (e.g. 3025).</summary>
     internal const int MaxYearsAhead = 10;
 
     public AddTaskCommandValidator(TimeProvider timeProvider)
@@ -39,7 +37,6 @@ internal sealed class AddTaskCommandValidator : AbstractValidator<AddTaskCommand
         RuleFor(command => command.Priority)
             .IsInEnum();
 
-        // "Now" is read at validation time (not once at construction) and from TimeProvider, so tests can pin it.
         RuleFor(command => command.DueDate)
             .Must(dueDate => IsWithinRange(dueDate!.Value, timeProvider.GetUtcNow()))
             .When(command => command.DueDate.HasValue)

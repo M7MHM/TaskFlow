@@ -45,7 +45,6 @@ internal sealed class CreateProjectCommandHandler(
 
         var project = projectResult.Value;
 
-        // TenantId is not set here: the SaveChanges interceptor stamps it from the current tenant.
         dbContext.Projects.Add(project);
         await dbContext.SaveChangesAsync(cancellationToken);
 

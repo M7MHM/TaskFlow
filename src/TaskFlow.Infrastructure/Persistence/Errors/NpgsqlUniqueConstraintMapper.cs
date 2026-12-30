@@ -7,11 +7,8 @@ using TaskFlow.Domain.Users;
 
 namespace TaskFlow.Infrastructure.Persistence.Errors;
 
-/// <summary>PostgreSQL implementation of <see cref="IUniqueConstraintMapper"/>, keyed by index name.</summary>
 internal sealed class NpgsqlUniqueConstraintMapper : IUniqueConstraintMapper
 {
-    // Index names as created by the catalog migrations (EF Core's IX_{Table}_{Column} convention).
-    // UniqueConstraintTests race real requests against both indexes, so a renamed index fails a test.
     internal const string TenantSlugIndex = "IX_Tenants_Slug";
     internal const string UserEmailIndex = "IX_Users_Email";
 

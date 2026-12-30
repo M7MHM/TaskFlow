@@ -14,6 +14,9 @@ public sealed record GetProjectsQuery(int Page = 1, int PageSize = GetProjectsQu
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
+
+    // Keeps (Page - 1) * PageSize below int overflow, which would send PostgreSQL a negative OFFSET.
+    public const int MaxPage = 10_000;
 }
 
 internal sealed class GetProjectsQueryValidator : AbstractValidator<GetProjectsQuery>
@@ -21,7 +24,7 @@ internal sealed class GetProjectsQueryValidator : AbstractValidator<GetProjectsQ
     public GetProjectsQueryValidator()
     {
         RuleFor(query => query.Page)
-            .GreaterThanOrEqualTo(1);
+            .InclusiveBetween(1, GetProjectsQuery.MaxPage);
 
         RuleFor(query => query.PageSize)
             .InclusiveBetween(1, GetProjectsQuery.MaxPageSize);
@@ -35,8 +38,6 @@ internal sealed class GetProjectsQueryHandler(ITenantDbContext dbContext, ITenan
         GetProjectsQuery request,
         CancellationToken cancellationToken)
     {
-        // The response DTOs are cached (never the Result); invalidation happens in CacheInvalidationBehavior.
-        // Every page carries the same tag, so one command invalidates all cached pages at once.
         var page = await cache.GetOrCreateAsync(
             CacheKeys.ProjectsList(request.IncludeArchived, request.Page, request.PageSize),
             async ct => await LoadAsync(request, ct),
@@ -59,7 +60,7 @@ internal sealed class GetProjectsQueryHandler(ITenantDbContext dbContext, ITenan
 
         var totalCount = await query.CountAsync(cancellationToken);
 
-        // Id breaks ties between projects created at the same instant, so pages never overlap or skip rows.
+        // Id breaks ties between equal timestamps, so pages never overlap or skip rows.
         var items = await query
             .OrderByDescending(p => p.CreatedAtUtc)
             .ThenByDescending(p => p.Id)

@@ -36,14 +36,15 @@ public sealed class ReadinessTests(EndToEndFixture fixture)
     private static async Task<Dictionary<string, string?>> GetReadyChecksAsync(HttpClient client)
     {
         // The bus may still be connecting right after start-up: readiness is allowed a short while to turn healthy.
+        // Waits for the overall status, not for a 200: the API also answers 200 while its bus is only Degraded.
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (true)
         {
             var response = await client.GetAsync("/health/ready", Ct);
-            if (response.StatusCode == HttpStatusCode.OK || DateTime.UtcNow >= deadline)
+            var health = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            if (health.GetProperty("status").GetString() == "Healthy" || DateTime.UtcNow >= deadline)
             {
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                var health = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
                 return health.GetProperty("checks").EnumerateArray()
                     .ToDictionary(c => c.GetProperty("name").GetString()!, c => c.GetProperty("status").GetString());
             }

@@ -2,7 +2,6 @@ using TaskFlow.Contracts;
 
 namespace TaskFlow.Notifications.Persistence;
 
-/// <summary>A notification shown to the users of one tenant.</summary>
 public sealed class Notification
 {
     public const int MessageMaxLength = 500;
@@ -13,10 +12,8 @@ public sealed class Notification
 
     public Guid Id { get; private set; }
 
-    /// <summary>The integration event this notification was created from. Unique: one notification per event.</summary>
     public Guid EventId { get; private set; }
 
-    /// <summary>Owner tenant, taken from the event (this service has no tenant context of its own when consuming).</summary>
     public Guid TenantId { get; private set; }
 
     public Guid ProjectId { get; private set; }
@@ -48,7 +45,6 @@ public sealed class Notification
         const string prefix = "Task '";
         const string suffix = "' was completed.";
 
-        // The producer currently caps titles well below this, but the contract does not promise it: never fail on length.
         var maxTitleLength = MessageMaxLength - prefix.Length - suffix.Length;
         if (title.Length > maxTitleLength)
         {

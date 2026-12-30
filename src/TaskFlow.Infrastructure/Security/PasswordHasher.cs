@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using TaskFlow.Application.Abstractions;
 
@@ -8,6 +9,10 @@ internal sealed class PasswordHasher : IPasswordHasher
     private static readonly object User = new();
 
     private readonly PasswordHasher<object> _inner = new();
+
+    public PasswordHasher() => DecoyHash = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
+    public string DecoyHash { get; }
 
     public string Hash(string password)
     {

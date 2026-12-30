@@ -21,8 +21,6 @@ public static class ResultExtensions
         var error = result.Error;
         var statusCode = ToStatusCode(error.Type);
 
-        // Title: a short human summary of the KIND of problem (stable per status). The machine-readable code lives in
-        // extensions["code"] and the specific explanation in Detail.
         var problem = new ProblemDetails
         {
             Title = ToTitle(error.Type),
@@ -54,17 +52,12 @@ public static class ResultExtensions
         _ => StatusCodes.Status500InternalServerError,
     };
 
-    /// <summary>
-    /// Writes the problem through <see cref="IProblemDetailsService"/> (via <see cref="Results.Problem(ProblemDetails)"/>)
-    /// rather than as a plain ObjectResult, so it gets the same customization as every other problem (traceId).
-    /// </summary>
     private sealed class ProblemActionResult(ProblemDetails problem) : IActionResult
     {
         public Task ExecuteResultAsync(ActionContext context) =>
             Results.Problem(problem).ExecuteAsync(context.HttpContext);
     }
 
-    /// <summary>ProblemDetails titles, shared by results and exception handlers so each status reads the same.</summary>
     public static class Titles
     {
         public const string Validation = "Validation failed";

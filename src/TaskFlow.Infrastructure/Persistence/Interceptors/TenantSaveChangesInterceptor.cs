@@ -38,9 +38,8 @@ internal sealed class TenantSaveChangesInterceptor(ITenantProvider tenantProvide
 
                 case EntityState.Modified:
                 case EntityState.Deleted:
-                    // Read per entry (not once up front): a save that writes no tenant rows, such as the MassTransit
-                    // outbox delivery service updating its own tables from a background scope, needs no tenant.
-                    // Any tenant row still requires a resolved tenant: TenantId throws when there is none.
+                    // Read per entry, not once up front: the outbox delivery service saves its own tables from a scope
+                    // with no tenant, where TenantId throws.
                     var tenantId = tenantProvider.TenantId;
                     var originalTenantId =
                         (Guid)entry.Property(nameof(ITenantEntity.TenantId)).OriginalValue!;

@@ -30,19 +30,11 @@ internal sealed class LoginCommandHandler(
 {
     public async Task<Result<AuthResponse>> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        var emailResult = Email.Create(request.Email);
-        if (emailResult.IsFailure)
-        {
-            return AuthErrors.InvalidCredentials;
-        }
+        var user = await FindUserAsync(request.Email, cancellationToken);
 
-        var email = emailResult.Value;
+        var passwordMatches = passwordHasher.Verify(request.Password, user?.PasswordHash ?? passwordHasher.DecoyHash);
 
-        var user = await dbContext.Users
-            .AsNoTracking()
-            .SingleOrDefaultAsync(u => u.Email == email, cancellationToken);
-
-        if (user is null || !passwordHasher.Verify(request.Password, user.PasswordHash))
+        if (user is null || !passwordMatches)
         {
             return AuthErrors.InvalidCredentials;
         }
@@ -59,5 +51,20 @@ internal sealed class LoginCommandHandler(
         var accessToken = jwtTokenGenerator.Generate(user.Id, user.TenantId, user.Email.Value, user.Role);
 
         return new AuthResponse(accessToken, user.Id, user.TenantId, user.Email.Value, user.Role.ToString());
+    }
+
+    private async Task<User?> FindUserAsync(string address, CancellationToken cancellationToken)
+    {
+        var emailResult = Email.Create(address);
+        if (emailResult.IsFailure)
+        {
+            return null;
+        }
+
+        var email = emailResult.Value;
+
+        return await dbContext.Users
+            .AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Email == email, cancellationToken);
     }
 }

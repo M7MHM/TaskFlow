@@ -22,7 +22,6 @@ builder.Services.AddOptions<NotificationsOptions>()
     .ValidateOnStart();
 builder.Services.AddJwtAuthentication();
 
-// Readiness: this service's database and (registered by MassTransit, see MessagingRegistration) the message bus.
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<NotificationsDbContext>("notifications-db", tags: [HealthEndpoints.ReadyTag]);
 
@@ -30,7 +29,6 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    // Development only: production applies migrations as an explicit deployment step.
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.MigrateAsync();
 }

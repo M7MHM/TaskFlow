@@ -7,12 +7,10 @@ using Microsoft.Extensions.Options;
 
 namespace TaskFlow.Api.Extensions;
 
-/// <summary>Limits for the anonymous auth endpoints (configuration section "RateLimiting:Auth").</summary>
 public sealed class AuthRateLimitOptions
 {
     public const string SectionName = "RateLimiting:Auth";
 
-    /// <summary>Requests allowed per client IP and window.</summary>
     [Range(1, int.MaxValue)]
     public int PermitLimit { get; set; } = 10;
 
@@ -22,7 +20,6 @@ public sealed class AuthRateLimitOptions
 
 public static class RateLimitingExtensions
 {
-    /// <summary>Policy for login and register-tenant: the endpoints that brute-force and sign-up abuse target.</summary>
     public const string AuthPolicy = "auth";
 
     public const string ErrorCode = "RateLimit.Exceeded";
@@ -39,9 +36,6 @@ public static class RateLimitingExtensions
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             limiter.OnRejected = WriteRejectionAsync;
 
-            // Fixed window per client IP. NOTE: behind a reverse proxy or load balancer RemoteIpAddress is the proxy's
-            // address, so every client would share ONE bucket. There, call app.UseForwardedHeaders() (with the proxy in
-            // KnownProxies/KnownNetworks) before UseRateLimiter so the real client IP is used.
             limiter.AddPolicy(AuthPolicy, httpContext =>
             {
                 var options = httpContext.RequestServices.GetRequiredService<IOptions<AuthRateLimitOptions>>().Value;
@@ -52,7 +46,6 @@ public static class RateLimitingExtensions
                     {
                         PermitLimit = options.PermitLimit,
                         Window = options.Window,
-                        // No queueing: an over-limit request is rejected at once instead of being held open.
                         QueueLimit = 0,
                         AutoReplenishment = true,
                     });

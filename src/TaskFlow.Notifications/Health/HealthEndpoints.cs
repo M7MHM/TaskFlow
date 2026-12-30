@@ -3,14 +3,9 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace TaskFlow.Notifications.Health;
 
-/// <summary>Liveness and readiness probes of the Notifications service (anonymous).</summary>
-/// <remarks>
-/// Deliberately duplicated from the API (TaskFlow.Api/Extensions/HealthEndpoints): the services share only
-/// TaskFlow.Contracts. Keep the paths, the "ready" tag and the JSON shape identical in both copies.
-/// </remarks>
+// Duplicated from the API on purpose: keep the paths, the "ready" tag and the JSON shape identical.
 public static class HealthEndpoints
 {
-    /// <summary>Tag of the dependencies this service needs to serve traffic (its database and the bus).</summary>
     public const string ReadyTag = "ready";
 
     public const string LivePath = "/health/live";
@@ -33,7 +28,6 @@ public static class HealthEndpoints
         return endpoints;
     }
 
-    // Exception text is never written: probes are anonymous and connection errors can reveal hosts and credentials.
     private static Task WriteJsonAsync(HttpContext context, HealthReport report) =>
         context.Response.WriteAsJsonAsync(new
         {

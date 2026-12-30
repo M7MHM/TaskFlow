@@ -4,11 +4,6 @@ using TaskFlow.Infrastructure.HealthChecks;
 
 namespace TaskFlow.Api.Extensions;
 
-/// <summary>
-/// Liveness and readiness probes. Anonymous (so TenantResolutionMiddleware skips them), outside the "auth" rate-limit
-/// policy, and not controllers (so Swagger neither lists nor locks them).
-/// </summary>
-/// <remarks>Deliberately duplicated in TaskFlow.Notifications (Health/HealthEndpoints): the services share only Contracts.</remarks>
 public static class HealthEndpoints
 {
     public const string LivePath = "/health/live";
@@ -16,14 +11,12 @@ public static class HealthEndpoints
 
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        // Live: no checks. 200 while the process can serve HTTP; an orchestrator restarts the container otherwise.
         endpoints.MapHealthChecks(LivePath, new HealthCheckOptions
         {
             Predicate = _ => false,
             ResponseWriter = WriteJsonAsync,
         }).AllowAnonymous();
 
-        // Ready: every "ready" dependency. 503 while one is down, so a load balancer stops routing here meanwhile.
         endpoints.MapHealthChecks(ReadyPath, new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains(HealthCheckTags.Ready),
@@ -33,8 +26,6 @@ public static class HealthEndpoints
         return endpoints;
     }
 
-    // Status, duration and description per check. Exception text is never written: probes are anonymous, and connection
-    // errors can reveal host names and credentials. It is logged by the health check service instead.
     private static Task WriteJsonAsync(HttpContext context, HealthReport report) =>
         context.Response.WriteAsJsonAsync(new
         {
