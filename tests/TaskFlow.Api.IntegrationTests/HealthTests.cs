@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
 using static TaskFlow.Api.IntegrationTests.Infrastructure.ApiTestExtensions;
 
@@ -35,6 +38,33 @@ public sealed class HealthTests(ApiFactory factory)
         Assert.Equal("Healthy", checks["tenant-db"]);
         Assert.Equal("Healthy", checks["message-bus"]);
         Assert.DoesNotContain("redis", checks.Keys); // not configured in tests: memory-only cache
+    }
+
+    [Fact]
+    public async Task Ready_Returns200_Degraded_WhenRedisIsDown()
+    {
+        await using var host = factory.WithUnreachableRedis();
+        using var client = host.CreateClient();
+
+        var health = await GetHealthAsync(client, "/health/ready", HttpStatusCode.OK);
+
+        Assert.Equal("Degraded", health.GetProperty("status").GetString());
+        var checks = health.GetProperty("checks").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("name").GetString()!, c => c.GetProperty("status").GetString());
+
+        Assert.Equal("Degraded", checks["redis"]);
+        Assert.Equal("Healthy", checks["catalog-db"]);
+        Assert.Equal("Healthy", checks["tenant-db"]);
+    }
+
+    [Fact]
+    public void MessageBusCheck_IsDegradedAtWorst()
+    {
+        var registrations = factory.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+
+        var messageBus = Assert.Single(registrations, r => r.Name == "message-bus");
+
+        Assert.Equal(HealthStatus.Degraded, messageBus.FailureStatus);
     }
 
     [Theory]

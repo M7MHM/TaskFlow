@@ -3,6 +3,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure.Caching;
 using TaskFlow.Infrastructure.HealthChecks;
@@ -17,6 +18,8 @@ namespace TaskFlow.Infrastructure;
 
 public static class DependencyInjection
 {
+    private const int RedisTimeoutMilliseconds = 1000;
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSecurity();
@@ -32,18 +35,13 @@ public static class DependencyInjection
 
     private static IServiceCollection AddCaching(this IServiceCollection services, IConfiguration configuration)
     {
-        // HybridCache is two-level:
-        //  - L1: in-process memory of each API instance. Fastest, but private to that instance, so it is kept
-        //    short (LocalCacheExpiration) to bound how long another instance may serve a stale copy.
-        //  - L2: an IDistributedCache shared by all instances (Redis here). HybridCache uses it automatically
-        //    when one is registered. Without Redis the cache is L1-only, which is fine for a single instance,
-        //    development and tests.
-        // HybridCache also prevents cache stampedes: concurrent misses for the same key run the factory once.
         services.AddOptions<CachingOptions>()
             .BindConfiguration(CachingOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        // One API instance only: HybridCache reads a tag's invalidation time from Redis once per process, so a second
+        // instance could serve stale data for up to Expiration (https://github.com/dotnet/extensions/issues/7411).
         services.AddHybridCache();
         services.AddOptions<HybridCacheOptions>()
             .Configure<IOptions<CachingOptions>>((hybrid, caching) => hybrid.DefaultEntryOptions = new HybridCacheEntryOptions
@@ -57,7 +55,16 @@ public static class DependencyInjection
         {
             services.AddStackExchangeRedisCache(options =>
             {
-                options.Configuration = redisConnectionString;
+                // The cache is optional: fail fast when Redis is down instead of holding requests for the
+                // 5-second default.
+                var redis = ConfigurationOptions.Parse(redisConnectionString);
+                redis.AbortOnConnectFail = false;
+                redis.ConnectTimeout = RedisTimeoutMilliseconds;
+                redis.SyncTimeout = RedisTimeoutMilliseconds;
+                redis.AsyncTimeout = RedisTimeoutMilliseconds;
+                redis.BacklogPolicy = BacklogPolicy.FailFast;
+
+                options.ConfigurationOptions = redis;
                 options.InstanceName = "taskflow:";
             });
         }
@@ -82,7 +89,6 @@ public static class DependencyInjection
 
         services.AddScoped<ICatalogDbContext>(sp => sp.GetRequiredService<CatalogDbContext>());
 
-        // Stateless: maps a unique-index violation (the losing side of a race) to the error of the field that collided.
         services.AddSingleton<IUniqueConstraintMapper, NpgsqlUniqueConstraintMapper>();
 
         services.AddScoped<TenantSaveChangesInterceptor>();
@@ -90,10 +96,8 @@ public static class DependencyInjection
         services.AddDbContext<TenantDbContext>((sp, options) =>
             options.UseNpgsql(connectionString, npgsql =>
                     npgsql.MigrationsHistoryTable(TenantDbContext.MigrationsHistoryTable))
-                // Order matters, interceptors run in registration order. Domain event handlers run first, so anything
-                // they add to this save (outbox rows today, possibly tenant entities later) is still seen by the tenant
-                // rules that run next: new tenant rows get stamped and cross-tenant writes fail the WHOLE save,
-                // including the outbox rows staged by the handlers.
+                // Order matters: domain events run first, so the tenant rules also stamp and check what their
+                // handlers add, and a blocked cross-tenant write rolls back the staged outbox rows too.
                 .AddInterceptors(
                     sp.GetRequiredService<DomainEventsDispatcherInterceptor>(),
                     sp.GetRequiredService<TenantSaveChangesInterceptor>()));
@@ -104,8 +108,6 @@ public static class DependencyInjection
 
     private static IServiceCollection AddSecurity(this IServiceCollection services)
     {
-        // ValidateOnStart: a missing, too short or publicly known signing secret stops the app at startup instead of
-        // letting it issue (and accept) tokens anyone could forge.
         services.AddOptions<JwtOptions>()
             .BindConfiguration(JwtOptions.SectionName)
             .ValidateDataAnnotations()

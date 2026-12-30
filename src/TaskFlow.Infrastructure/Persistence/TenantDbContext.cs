@@ -30,18 +30,10 @@ public sealed class TenantDbContext(
             typeof(TenantDbContext).Assembly,
             t => t.Namespace?.EndsWith(".Configurations.TenantData", StringComparison.Ordinal) == true);
 
-        // MassTransit transactional outbox tables. They live in this context on purpose: outbox rows must be written
-        // by the same DbContext, so in the same transaction, as the tenant data change that produced them.
-        // They are infrastructure, not tenant data: explicitly allowlisted by TenantEntitiesOnlyConvention and,
-        // not being ITenantEntity, skipped by the tenant query filter below.
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();
         modelBuilder.AddOutboxStateEntity();
 
-        // While OnModelCreating runs, EF conventions may still list transient candidate entity types (for example
-        // value objects such as ProjectName) that model cleanup removes later. So only tenant entities are handled
-        // here; the "everything mapped must be a tenant entity" rule is enforced on the finalized model by
-        // TenantEntitiesOnlyConvention.
         var tenantClrTypes = modelBuilder.Model.GetEntityTypes()
             .Select(t => t.ClrType)
             .Where(typeof(ITenantEntity).IsAssignableFrom)

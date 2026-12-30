@@ -68,7 +68,7 @@ required value is `JWT_SECRET`, which compose refuses to run without.
 
 | URL | What |
 | --- | --- |
-| http://localhost:8080/health/ready, `/health/live` | API readiness (databases, Redis, broker) and liveness |
+| http://localhost:8080/health/ready, `/health/live` | API readiness (503 only when a database is down; Redis or broker down is `Degraded`, still 200) and liveness |
 | http://localhost:8081/health/ready, `/health/live` | Notifications readiness and liveness |
 | http://localhost:8080/api/... | API (`POST /api/auth/register-tenant` to start) |
 | http://localhost:8081/api/notifications | Notifications for the caller's tenant |
@@ -143,7 +143,7 @@ deletes the database volume.
   belongs in integration-event consumers.
 - **`Result` for expected failures, exceptions for bugs.** Validation, not-found, conflict and authorization outcomes
   are `Result` errors mapped to RFC 7807 problem details with a stable `code`. Exceptions are reserved for broken
-  invariants and infrastructure faults (unique-constraint races are mapped to 409, everything else is a 500 with a
+  invariants and infrastructure faults (unique-constraint races and concurrent updates are mapped to 409, everything else is a 500 with a
   `traceId` and no internal detail).
 
 ## Testing
@@ -155,7 +155,7 @@ dotnet test --solution TaskFlow.slnx
 | Project | Tests | What |
 | --- | ---: | --- |
 | `TaskFlow.Domain.UnitTests` | 160 | Aggregates, value objects, invariants |
-| `TaskFlow.Api.IntegrationTests` | 80 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
+| `TaskFlow.Api.IntegrationTests` | 92 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
 | `TaskFlow.Notifications.Tests` | 16 | Notifications API, consumer, inbox, health |
 | `TaskFlow.EndToEndTests` | 3 | API and Notifications together over a real RabbitMQ |
 
@@ -170,6 +170,11 @@ Registry.
 
 - The Notifications service does not see tenant deactivation: a token of a deactivated tenant keeps working there
   until it expires (60 minutes by default). The API rejects it within 30 seconds.
-- HybridCache's in-process (L1) copy can be stale on other instances for up to 1 minute after an invalidation.
+- The API is meant to run as a single instance for now. With more than one, a cached read can be stale for up to
+  5 minutes (`Caching:Expiration`) after a change made through another instance, because HybridCache reads a tag's
+  invalidation time from Redis only once per process
+  ([dotnet/extensions#7411](https://github.com/dotnet/extensions/issues/7411)).
+- `register-tenant` still tells callers when an email is already in use. Hiding that needs email verification, which
+  does not exist yet; the endpoint is rate limited.
 - `AllowedHosts` must be set per environment (`ALLOWED_HOSTS` in `.env`, default `localhost`).
 - No refresh tokens: clients log in again when the access token expires.

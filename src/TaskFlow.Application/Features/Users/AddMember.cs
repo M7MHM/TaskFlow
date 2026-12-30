@@ -37,7 +37,6 @@ internal sealed class AddMemberCommandHandler(
 {
     public async Task<Result<Guid>> Handle(AddMemberCommand request, CancellationToken cancellationToken)
     {
-        // Defense in depth: the endpoint is Admin-only too, but the use case must not rely on the transport.
         if (currentUser.Role != UserRole.Admin)
         {
             return UserAccessErrors.AddMemberForbidden;
@@ -51,8 +50,6 @@ internal sealed class AddMemberCommandHandler(
 
         var email = emailResult.Value;
 
-        // Emails are unique across ALL tenants, intentionally: login is by email only (no tenant picker), so one email
-        // must identify exactly one user. A person in two organizations needs two addresses (or a future membership model).
         var emailTaken = await dbContext.Users
             .AnyAsync(u => u.Email == email, cancellationToken);
 
@@ -61,8 +58,7 @@ internal sealed class AddMemberCommandHandler(
             return UserErrors.EmailAlreadyInUse;
         }
 
-        // The Catalog has no tenant SaveChanges interceptor, so the tenant is set explicitly here. It comes from
-        // the validated token (via ITenantProvider), never from the request.
+        // The Catalog has no tenant filter or interceptor, so the tenant must be set explicitly here.
         var tenantId = tenantProvider.TenantId;
 
         var userResult = User.Create(

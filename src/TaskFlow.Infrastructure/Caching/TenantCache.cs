@@ -3,13 +3,6 @@ using TaskFlow.Application.Abstractions;
 
 namespace TaskFlow.Infrastructure.Caching;
 
-/// <summary>
-/// <see cref="ITenantCache"/> over <see cref="HybridCache"/>: prefixes every key and tag with the current tenant.
-/// </summary>
-/// <remarks>
-/// The tenant is read from <see cref="ITenantProvider.TenantId"/> on every call, which throws when no tenant
-/// has been resolved: the cache fails closed instead of ever reading or writing an unscoped entry.
-/// </remarks>
 internal sealed class TenantCache(HybridCache cache, ITenantProvider tenantProvider) : ITenantCache
 {
     public ValueTask<T> GetOrCreateAsync<T>(

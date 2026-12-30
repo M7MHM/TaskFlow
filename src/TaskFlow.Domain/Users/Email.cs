@@ -35,11 +35,6 @@ public sealed record Email
 
     public override string ToString() => Value;
 
-    /// <summary>
-    /// RFC-style parsing by <see cref="MailAddress"/>, plus what it allows but a deliverable address never has: a display
-    /// name or comments around the address, a dotless domain ("ann@localhost"), or a domain that is not a valid host
-    /// name ("ann@-.com", one-letter top-level domains such as "a@b.c").
-    /// </summary>
     private static bool HasValidFormat(string email)
     {
         if (email.Any(char.IsWhiteSpace))
@@ -47,7 +42,6 @@ public sealed record Email
             return false;
         }
 
-        // The parsed address must be the whole input: "Ann <ann@example.com>" parses, but is not a bare address.
         if (!MailAddress.TryCreate(email, out var parsed)
             || !string.Equals(parsed.Address, email, StringComparison.Ordinal))
         {
@@ -62,8 +56,6 @@ public sealed record Email
                && !labels[^1].All(char.IsAsciiDigit);
     }
 
-    // RFC 1123 host label: 1-63 letters, digits or '-', not starting or ending with '-'. char.IsLetterOrDigit (not
-    // ASCII-only) so internationalized domain names written in Unicode are still accepted.
     private static bool IsValidHostLabel(string label) =>
         label.Length is >= 1 and <= 63
         && label[0] != '-'

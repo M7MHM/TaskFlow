@@ -6,12 +6,6 @@ using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure.Security;
 
 namespace TaskFlow.Api.Extensions;
-
-/// <remarks>
-/// Deliberately duplicated in TaskFlow.Notifications (Security/AuthenticationExtensions + JwtSettings): the services
-/// share only TaskFlow.Contracts, so neither references the other's JWT code. Keep the validation rules (issuer,
-/// audience, key, HS256 only, 30 s clock skew, unmapped claim names) identical in both copies.
-/// </remarks>
 public static class AuthenticationExtensions
 {
     public static IServiceCollection AddJwtAuthentication(this IServiceCollection services)

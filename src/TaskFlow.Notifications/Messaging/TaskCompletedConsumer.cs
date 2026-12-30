@@ -6,18 +6,6 @@ using TaskFlow.Notifications.Persistence;
 
 namespace TaskFlow.Notifications.Messaging;
 
-/// <summary>Stores one notification per <see cref="TaskCompletedIntegrationEvent"/>.</summary>
-/// <remarks>
-/// Idempotency has two layers:
-/// <list type="number">
-/// <item>The MassTransit EF inbox (configured in <see cref="TaskCompletedConsumerDefinition"/>) records every
-/// (MessageId, consumer) it handled, so a redelivery of the same message never reaches this class. The producer uses
-/// the EventId as MessageId, so this covers broker redeliveries and outbox re-sends of the same event.</item>
-/// <item>The unique index on <see cref="Notification.EventId"/> is the second guard, for anything the inbox cannot see:
-/// the same EventId under a different MessageId (a re-publish), or a redelivery after the inbox row was cleaned up.
-/// A violation of exactly that index means "already processed" and is acknowledged, not retried or faulted.</item>
-/// </list>
-/// </remarks>
 public sealed class TaskCompletedConsumer(
     NotificationsDbContext dbContext,
     TimeProvider timeProvider,
@@ -32,13 +20,14 @@ public sealed class TaskCompletedConsumer(
 
         try
         {
-            // Runs inside the inbox transaction opened by UseEntityFrameworkOutbox. Saving within an existing transaction
-            // makes EF Core create a savepoint first and roll back to it on failure, so a duplicate insert does not
-            // abort the surrounding transaction: the inbox state is still committed afterwards.
+            // Inside the inbox transaction EF Core saves behind a savepoint, so a duplicate insert does not abort the
+            // transaction and the inbox row still commits.
             await dbContext.SaveChangesAsync(context.CancellationToken);
         }
         catch (DbUpdateException exception) when (IsDuplicateEvent(exception))
         {
+            // The inbox misses the same event under a new message id or after its cleanup; the unique index catches it.
+            // Already processed, so acknowledge it instead of retrying.
             dbContext.Entry(notification).State = EntityState.Detached;
 
             logger.LogInformation(

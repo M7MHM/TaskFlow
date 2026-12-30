@@ -1,23 +1,18 @@
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure.HealthChecks;
 using TaskFlow.Infrastructure.Persistence;
 
 namespace TaskFlow.Infrastructure.Messaging;
 
-/// <summary>Which message transport the bus uses (configuration key <see cref="MessagingRegistration.TransportKey"/>).</summary>
-/// <remarks>
-/// Deliberately duplicated in TaskFlow.Notifications (Messaging/MessagingRegistration): the services share only
-/// TaskFlow.Contracts. Keep the names and the "Messaging:Transport" key identical in both copies.
-/// </remarks>
+// Duplicated in TaskFlow.Notifications on purpose: keep the names and the "Messaging:Transport" key identical.
 public enum MessagingTransport
 {
-    /// <summary>RabbitMQ through <c>ConnectionStrings:RabbitMq</c>. The default.</summary>
     RabbitMq,
 
-    /// <summary>In-process transport: no broker, messages never leave the process. For tests and local experiments.</summary>
     InMemory,
 }
 
@@ -36,10 +31,11 @@ internal static class MessagingRegistration
         {
             bus.SetKebabCaseEndpointNameFormatter();
 
-            // Bus health (connected to the broker, endpoints running) is part of readiness.
             bus.ConfigureHealthCheckOptions(options =>
             {
                 options.Name = "message-bus";
+                // Not Unhealthy: the outbox holds events until the broker is back, so the API can keep serving.
+                options.MinimalFailureStatus = HealthStatus.Degraded;
                 options.Tags.Add(HealthCheckTags.Ready);
             });
 
@@ -58,7 +54,6 @@ internal static class MessagingRegistration
 
                     bus.UsingRabbitMq((context, cfg) =>
                     {
-                        // amqp://user:password@host:port[/vhost]: credentials and vhost are read from the URI.
                         cfg.Host(new Uri(connectionString));
                         cfg.ConfigureEndpoints(context);
                     });
@@ -73,24 +68,13 @@ internal static class MessagingRegistration
         return services;
     }
 
-    /// <summary>
-    /// Transactional outbox on <see cref="TenantDbContext"/>. Shared with the integration tests, which must re-apply it
-    /// when they swap the bus for the MassTransit test harness (the harness removes the scoped outbox registration).
-    /// </summary>
     internal static void AddTenantDbContextOutbox(this IBusRegistrationConfigurator bus) =>
         bus.AddEntityFrameworkOutbox<TenantDbContext>(outbox =>
         {
-            // Row locks with FOR UPDATE SKIP LOCKED, so several API instances can deliver without double-sending.
             outbox.UsePostgres();
 
-            // The API consumes nothing, so the inbox table is never written and needs no cleanup job.
             outbox.DisableInboxCleanupService();
 
-            // Bus outbox: IPublishEndpoint/ISendEndpointProvider resolved from a scope (outside a consumer) write to
-            // the outbox tables through the scope's TenantDbContext instead of sending to the broker. A hosted
-            // delivery service sends committed rows afterwards: it is woken up as soon as a scope that saved outbox
-            // rows is disposed, and otherwise polls every QueryDelay (rows committed by another API instance or left
-            // behind by a crash).
             outbox.UseBusOutbox();
         });
 

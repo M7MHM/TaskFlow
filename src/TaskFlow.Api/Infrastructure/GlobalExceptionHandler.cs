@@ -17,7 +17,6 @@ internal sealed class GlobalExceptionHandler(
             httpContext.Request.Method,
             httpContext.Request.Path);
 
-        // Generic message only: exception text and stack traces must never reach the client.
         var problem = new ProblemDetails
         {
             Title = ResultExtensions.Titles.ServerError,

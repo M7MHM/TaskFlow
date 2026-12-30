@@ -20,13 +20,6 @@ internal sealed class ProjectCreatedEventHandler(ILogger<ProjectCreatedEventHand
     }
 }
 
-/// <summary>
-/// Turns the internal domain event into the public <see cref="TaskCompletedIntegrationEvent"/> for other services.
-/// </summary>
-/// <remarks>
-/// Runs inside <c>SaveChangesAsync</c>, before the commit (see DomainEventsDispatcherInterceptor), so the outbox row
-/// written by <see cref="IIntegrationEventPublisher"/> is committed in the same transaction as the task change.
-/// </remarks>
 internal sealed class TaskCompletedEventHandler(
     ITenantProvider tenantProvider,
     IIntegrationEventPublisher integrationEventPublisher,
@@ -41,9 +34,6 @@ internal sealed class TaskCompletedEventHandler(
             notification.Title,
             notification.ProjectId);
 
-        // The tenant is the one resolved for this request from the token. The project was loaded through the tenant
-        // query filter, and the tenant SaveChanges interceptor blocks writes to other tenants' rows in this same save,
-        // so the event can never be committed under a tenant that does not own the task.
         var integrationEvent = new TaskCompletedIntegrationEvent(
             EventId: Guid.CreateVersion7(),
             TenantId: tenantProvider.TenantId,

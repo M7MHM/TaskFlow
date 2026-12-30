@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlow.Api.IntegrationTests.Infrastructure;
+using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Common;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Projects;
@@ -78,6 +82,38 @@ public sealed class AuthTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Login_WithUnknownEmail_VerifiesADecoyOnce_AndAnswersLikeAWrongPassword()
+    {
+        var tenant = await factory.RegisterTenantAsync("login-decoy");
+        var hasher = new RecordingPasswordHasher(factory.Services.GetRequiredService<IPasswordHasher>());
+
+        await using var host = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IPasswordHasher>(hasher)));
+        using var client = host.CreateClient();
+
+        var unknownEmail = await client.PostAsJsonAsync(
+            LoginUrl,
+            new LoginCommand($"nobody-{Guid.NewGuid():N}@unknown.test", "Wrong-Passw0rd!"),
+            Ct);
+
+        // The same work as for a real user: one verification, only against the decoy.
+        Assert.Equal(hasher.DecoyHash, Assert.Single(hasher.VerifiedHashes));
+
+        var wrongPassword = await client.PostAsJsonAsync(
+            LoginUrl,
+            new LoginCommand(tenant.Email, "Wrong-Passw0rd!"),
+            Ct);
+
+        Assert.Equal(2, hasher.VerifiedHashes.Count);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, unknownEmail.StatusCode);
+        Assert.Equal(wrongPassword.StatusCode, unknownEmail.StatusCode);
+        Assert.Equal(
+            (await ApiFactory.ReadProblemAsync(wrongPassword)).GetString("code"),
+            (await ApiFactory.ReadProblemAsync(unknownEmail)).GetString("code"));
+    }
+
+    [Fact]
     public async Task Login_WithCorrectCredentials_Returns200_WithAWorkingToken()
     {
         var tenant = await factory.RegisterTenantAsync("login");
@@ -123,5 +159,21 @@ public sealed class AuthTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         await ApiFactory.ReadProblemAsync(response);
+    }
+
+    /// <summary>The real hasher, recording which hash every <see cref="Verify"/> call was made against.</summary>
+    private sealed class RecordingPasswordHasher(IPasswordHasher inner) : IPasswordHasher
+    {
+        public ConcurrentQueue<string> VerifiedHashes { get; } = new();
+
+        public string DecoyHash => inner.DecoyHash;
+
+        public string Hash(string password) => inner.Hash(password);
+
+        public bool Verify(string password, string passwordHash)
+        {
+            VerifiedHashes.Enqueue(passwordHash);
+            return inner.Verify(password, passwordHash);
+        }
     }
 }

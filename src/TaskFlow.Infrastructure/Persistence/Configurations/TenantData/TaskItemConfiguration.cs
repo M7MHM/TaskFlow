@@ -38,5 +38,9 @@ internal sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
         builder.Property(t => t.CompletedAtUtc);
 
         builder.Property(t => t.CreatedAtUtc).IsRequired();
+
+        // PostgreSQL's xmin as the concurrency token: without it, two parallel requests could both complete the task
+        // and publish two events.
+        builder.Property<uint>("Version").IsRowVersion();
     }
 }

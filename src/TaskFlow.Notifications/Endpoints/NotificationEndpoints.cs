@@ -14,12 +14,10 @@ public sealed record NotificationResponse(
     string Message,
     DateTime CreatedAtUtc);
 
-/// <summary>Settings of the notifications endpoint (configuration section "Notifications").</summary>
 public sealed class NotificationsOptions
 {
     public const string SectionName = "Notifications";
 
-    /// <summary>Upper bound on one response; the newest notifications are returned.</summary>
     [Range(1, 1000)]
     public int MaxResults { get; set; } = 100;
 }
@@ -40,7 +38,6 @@ public static class NotificationEndpoints
         IOptions<NotificationsOptions> options,
         CancellationToken cancellationToken)
     {
-        // The tenant comes ONLY from the validated token: never from the query string, a header or the body.
         var claim = user.FindFirst(AuthenticationExtensions.TenantIdClaim)?.Value;
 
         if (!Guid.TryParse(claim, out var tenantId) || tenantId == Guid.Empty)
