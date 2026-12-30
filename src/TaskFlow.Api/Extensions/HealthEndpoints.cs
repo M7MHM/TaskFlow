@@ -3,7 +3,9 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TaskFlow.Infrastructure.HealthChecks;
 
 namespace TaskFlow.Api.Extensions;
-public static class HealthEndpoints{
+
+public static class HealthEndpoints
+{
     public const string LivePath = "/health/live";
     public const string ReadyPath = "/health/ready";
 
