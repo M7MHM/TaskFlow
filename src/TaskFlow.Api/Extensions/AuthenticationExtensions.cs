@@ -6,6 +6,7 @@ using TaskFlow.Application.Abstractions;
 using TaskFlow.Infrastructure.Security;
 
 namespace TaskFlow.Api.Extensions;
+
 public static class AuthenticationExtensions
 {
     public static IServiceCollection AddJwtAuthentication(this IServiceCollection services)
