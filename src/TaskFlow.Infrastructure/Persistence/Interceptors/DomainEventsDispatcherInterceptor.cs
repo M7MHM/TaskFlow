@@ -2,10 +2,13 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using TaskFlow.Domain.Common;
+using TaskFlow.Infrastructure.Messaging;
 
 namespace TaskFlow.Infrastructure.Persistence.Interceptors;
 
-internal sealed class DomainEventsDispatcherInterceptor(IPublisher publisher) : SaveChangesInterceptor
+internal sealed class DomainEventsDispatcherInterceptor(
+    IPublisher publisher,
+    IntegrationEventWindow integrationEventWindow) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result) =>
         throw new NotSupportedException("Use SaveChangesAsync: domain events are dispatched asynchronously.");
@@ -15,9 +18,17 @@ internal sealed class DomainEventsDispatcherInterceptor(IPublisher publisher) : 
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
-        // Before the commit, so outbox rows are saved in the same transaction. The save can still fail after a
-        // handler ran, so handlers must have no external side effects (HTTP calls, e-mails, direct broker publishes).
-        await DispatchDomainEventsAsync(eventData.Context, cancellationToken);
+        var wasOpen = integrationEventWindow.IsOpen;
+        integrationEventWindow.IsOpen = eventData.Context is TenantDbContext;
+
+        try
+        {
+            await DispatchDomainEventsAsync(eventData.Context, cancellationToken);
+        }
+        finally
+        {
+            integrationEventWindow.IsOpen = wasOpen;
+        }
 
         return await base.SavingChangesAsync(eventData, result, cancellationToken);
     }

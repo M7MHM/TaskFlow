@@ -8,7 +8,6 @@ using TaskFlow.Infrastructure.Persistence;
 
 namespace TaskFlow.Infrastructure.Messaging;
 
-// Duplicated in TaskFlow.Notifications on purpose: keep the names and the "Messaging:Transport" key identical.
 public enum MessagingTransport
 {
     RabbitMq,
@@ -25,6 +24,7 @@ internal static class MessagingRegistration
     {
         var transport = GetTransport(configuration);
 
+        services.AddScoped<IntegrationEventWindow>();
         services.AddScoped<IIntegrationEventPublisher, MassTransitIntegrationEventPublisher>();
 
         services.AddMassTransit(bus =>
@@ -34,7 +34,6 @@ internal static class MessagingRegistration
             bus.ConfigureHealthCheckOptions(options =>
             {
                 options.Name = "message-bus";
-                // Not Unhealthy: the outbox holds events until the broker is back, so the API can keep serving.
                 options.MinimalFailureStatus = HealthStatus.Degraded;
                 options.Tags.Add(HealthCheckTags.Ready);
             });
