@@ -21,6 +21,8 @@ internal sealed class DomainExceptionHandler(
             return false;
         }
 
+        using var scope = logger.BeginRequestScope(httpContext.User);
+
         logger.LogError(exception, "Domain invariant violated while processing {Method} {Path}",
             httpContext.Request.Method,
             httpContext.Request.Path);
