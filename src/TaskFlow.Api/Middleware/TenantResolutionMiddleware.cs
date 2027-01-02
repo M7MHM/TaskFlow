@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlow.Api.Extensions;
@@ -56,6 +57,9 @@ internal sealed class TenantResolutionMiddleware(
         }
 
         tenantSetter.SetTenant(tenantId);
+
+        Activity.Current?.SetTag("tenant.id", tenantId.ToString());
+        Activity.Current?.SetTag("user.id", userId.ToString());
 
         using var scope = logger.BeginRequestScope(context.User);
 

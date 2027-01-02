@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Caching.Hybrid;
 using TaskFlow.Application.Abstractions;
 
@@ -18,7 +19,12 @@ internal sealed class TenantCache(HybridCache cache, ITenantProvider tenantProvi
 
         return cache.GetOrCreateAsync(
             prefix + key,
-            factory,
+            (factory, activity: Activity.Current),
+            static async (state, token) =>
+            {
+                Activity.Current = state.activity;
+                return await state.factory(token);
+            },
             tags: tags?.Select(tag => prefix + tag).ToArray(),
             cancellationToken: cancellationToken);
     }
