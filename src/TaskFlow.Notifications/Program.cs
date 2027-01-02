@@ -4,8 +4,11 @@ using TaskFlow.Notifications.Health;
 using TaskFlow.Notifications.Messaging;
 using TaskFlow.Notifications.Persistence;
 using TaskFlow.Notifications.Security;
+using TaskFlow.Notifications.Telemetry;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddTelemetry(builder.Configuration);
 
 var connectionString = builder.Configuration.GetConnectionString("Notifications")
     ?? throw new InvalidOperationException("Connection string 'Notifications' is not configured.");

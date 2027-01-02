@@ -1,5 +1,7 @@
 extern alias Notifications;
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
@@ -9,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications::TaskFlow.Notifications.Security;
 using Npgsql;
+using OpenTelemetry;
+using OpenTelemetry.Trace;
 using TaskFlow.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
@@ -37,6 +41,8 @@ public sealed class EndToEndFixture : IAsyncLifetime
 
     public WebApplicationFactory<Notifications::Program> NotificationsService { get; private set; } = null!;
 
+    internal SpanCollector NotificationsSpans { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
         await Task.WhenAll(_database.StartAsync(), _broker.StartAsync());
@@ -60,6 +66,9 @@ public sealed class EndToEndFixture : IAsyncLifetime
             builder.ConfigureTestServices(services =>
                 services.AddHttpClient<TenantStatusClient>()
                     .ConfigurePrimaryHttpMessageHandler(() => Api.Server.CreateHandler()));
+
+            builder.ConfigureTestServices(services =>
+                services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddProcessor(NotificationsSpans)));
         });
 
         // Starts the host: applies its migrations (Development) and waits until the bus is connected.
@@ -107,4 +116,14 @@ public sealed class EndToEndFixture : IAsyncLifetime
         builder.ConfigureTestServices(services =>
             services.Configure<MassTransitHostOptions>(options => options.WaitUntilStarted = true));
     }
+}
+
+internal sealed class SpanCollector : BaseProcessor<Activity>
+{
+    private readonly ConcurrentQueue<Activity> _spans = new();
+
+    public override void OnEnd(Activity data) => _spans.Enqueue(data);
+
+    public IReadOnlyList<Activity> InTrace(ActivityTraceId traceId) =>
+        _spans.Where(span => span.TraceId == traceId).ToList();
 }

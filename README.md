@@ -74,6 +74,7 @@ required value is `JWT_SECRET`, which compose refuses to run without.
 | http://localhost:8080/api/... | API (`POST /api/auth/register-tenant` to start) |
 | http://localhost:8081/api/notifications | Notifications for the caller's tenant |
 | http://localhost:15672 | RabbitMQ management UI (`taskflow` / `taskflow` unless overridden in `.env`) |
+| http://localhost:18888 | Aspire dashboard: traces and logs of both services |
 
 The containers run in `Production`, where Swagger is off. Swagger UI is available with `dotnet run` (below) at
 http://localhost:5214/swagger.
@@ -96,7 +97,7 @@ deletes the database volume.
 2. Start only the infrastructure (compose still needs a `.env` with `JWT_SECRET`, see above):
 
    ```bash
-   docker compose up -d postgres redis rabbitmq
+   docker compose up -d postgres redis rabbitmq dashboard
    ```
 
 3. Apply the migrations:
@@ -149,6 +150,11 @@ deletes the database volume.
   are `Result` errors mapped to RFC 7807 problem details with a stable `code`. Exceptions are reserved for broken
   invariants and infrastructure faults (unique-constraint races and concurrent updates are mapped to 409, everything else is a 500 with a
   `traceId` and no internal detail).
+- **One trace per request, across both services.** OpenTelemetry traces HTTP requests, database commands and messages,
+  so one trace follows a request from "complete task" through the outbox and RabbitMQ to the stored notification. Spans
+  carry the tenant and user ids, never names, titles or emails. Health checks and the background polling of the outbox
+  and inbox are left out, because they would bury the real requests. The Aspire dashboard keeps its data in memory only,
+  so a restart clears it.
 
 ## Testing
 
@@ -159,9 +165,9 @@ dotnet test --solution TaskFlow.slnx
 | Project | Tests | What |
 | --- | ---: | --- |
 | `TaskFlow.Domain.UnitTests` | 161 | Aggregates, value objects, invariants |
-| `TaskFlow.Api.IntegrationTests` | 126 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
+| `TaskFlow.Api.IntegrationTests` | 128 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
 | `TaskFlow.Notifications.Tests` | 20 | Notifications API, consumer, inbox, health |
-| `TaskFlow.EndToEndTests` | 4 | API and Notifications together over a real RabbitMQ |
+| `TaskFlow.EndToEndTests` | 5 | API and Notifications together over a real RabbitMQ |
 
 Integration and end-to-end tests use Testcontainers (Docker is required). The security-critical tests were also
 mutation-checked: each guard was disabled by hand and the tests were confirmed to fail, then it was restored.

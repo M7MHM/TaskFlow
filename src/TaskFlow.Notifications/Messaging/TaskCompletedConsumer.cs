@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -14,20 +15,20 @@ public sealed class TaskCompletedConsumer(
     public async Task Consume(ConsumeContext<TaskCompletedIntegrationEvent> context)
     {
         var integrationEvent = context.Message;
+        var tenantId = integrationEvent.TenantId.ToString();
+
+        Activity.Current?.SetTag("tenant.id", tenantId);
+        using var scope = logger.BeginScope("tenant.id:{tenant.id}", tenantId);
 
         var notification = Notification.ForCompletedTask(integrationEvent, timeProvider.GetUtcNow().UtcDateTime);
         dbContext.Notifications.Add(notification);
 
         try
         {
-            // Inside the inbox transaction EF Core saves behind a savepoint, so a duplicate insert does not abort the
-            // transaction and the inbox row still commits.
             await dbContext.SaveChangesAsync(context.CancellationToken);
         }
         catch (DbUpdateException exception) when (IsDuplicateEvent(exception))
         {
-            // The inbox misses the same event under a new message id or after its cleanup; the unique index catches it.
-            // Already processed, so acknowledge it instead of retrying.
             dbContext.Entry(notification).State = EntityState.Detached;
 
             logger.LogInformation(

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
@@ -22,9 +23,12 @@ internal sealed class TenantStatus(
     public ValueTask<bool> IsActiveAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
         cache.GetOrCreateAsync(
             CacheKey(tenantId),
-            (catalog, tenantId),
+            (catalog, tenantId, activity: Activity.Current),
             static async (state, token) =>
-                await state.catalog.Tenants.AnyAsync(t => t.Id == state.tenantId && t.IsActive, token),
+            {
+                Activity.Current = state.activity;
+                return await state.catalog.Tenants.AnyAsync(t => t.Id == state.tenantId && t.IsActive, token);
+            },
             _tenantActiveEntryOptions,
             cancellationToken: cancellationToken);
 }
