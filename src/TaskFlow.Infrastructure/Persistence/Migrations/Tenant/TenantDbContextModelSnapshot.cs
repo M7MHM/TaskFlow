@@ -226,7 +226,10 @@ namespace TaskFlow.Infrastructure.Persistence.Migrations.Tenant
 
                     b.HasIndex("TenantId");
 
-                    b.ToTable("Projects", (string)null);
+                    b.ToTable("Projects", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Projects_TenantId_NotEmpty", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'");
+                        });
                 });
 
             modelBuilder.Entity("TaskFlow.Domain.Projects.TaskItem", b =>
@@ -278,7 +281,10 @@ namespace TaskFlow.Infrastructure.Persistence.Migrations.Tenant
 
                     b.HasIndex("TenantId", "ProjectId");
 
-                    b.ToTable("Tasks", (string)null);
+                    b.ToTable("Tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Tasks_TenantId_NotEmpty", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'");
+                        });
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>

@@ -122,12 +122,13 @@ deletes the database volume.
 - **Shared database, `TenantId` column.** All tenants share one schema; every tenant-owned row carries `TenantId`.
   It is cheaper to run and migrate than database-per-tenant, and the isolation is enforced in code by the guards
   below rather than left to each query.
-- **Tenant guards.** Three independent layers, so one mistake does not leak data:
+- **Tenant guards.** Four independent layers, so one mistake does not leak data:
   1. A global EF Core query filter on every `ITenantEntity` in `TenantDbContext` (reads).
   2. `TenantSaveChangesInterceptor` stamps the current tenant on new rows and blocks any update or delete of a row
      that belongs to another tenant (writes).
   3. `TenantEntitiesOnlyConvention` fails model building if `TenantDbContext` maps any type that is not an
      `ITenantEntity` (except MassTransit's outbox/inbox tables), so no unfiltered type can be added by accident.
+  4. A database check constraint on every tenant table rejects an all-zero `TenantId`, even from raw SQL.
 
   On top of that, the tenant comes only from the validated token, and the tenant-resolution middleware checks on
   every authenticated request that the token's tenant still exists and is active (cached for 30 s).
@@ -155,7 +156,7 @@ dotnet test --solution TaskFlow.slnx
 | Project | Tests | What |
 | --- | ---: | --- |
 | `TaskFlow.Domain.UnitTests` | 160 | Aggregates, value objects, invariants |
-| `TaskFlow.Api.IntegrationTests` | 92 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
+| `TaskFlow.Api.IntegrationTests` | 100 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
 | `TaskFlow.Notifications.Tests` | 16 | Notifications API, consumer, inbox, health |
 | `TaskFlow.EndToEndTests` | 3 | API and Notifications together over a real RabbitMQ |
 

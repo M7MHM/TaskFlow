@@ -56,5 +56,9 @@ public sealed class TenantDbContext(
         builder.HasIndex(nameof(ITenantEntity.TenantId));
 
         builder.HasQueryFilter(e => e.TenantId == CurrentTenantId);
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            $"CK_{builder.Metadata.GetTableName()}_TenantId_NotEmpty",
+            "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'"));
     }
 }
