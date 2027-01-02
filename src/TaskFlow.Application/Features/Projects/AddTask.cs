@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Caching;
+using TaskFlow.Application.Common;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Projects;
 
@@ -32,7 +33,8 @@ internal sealed class AddTaskCommandValidator : AbstractValidator<AddTaskCommand
 
         RuleFor(command => command.Title)
             .NotEmpty()
-            .MaximumLength(200);
+            .MaximumLength(200)
+            .NoControlCharacters();
 
         RuleFor(command => command.Priority)
             .IsInEnum();

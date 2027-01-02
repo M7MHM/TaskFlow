@@ -27,6 +27,8 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
 
         builder.Property(p => p.IsArchived).IsRequired();
 
+        builder.Property(p => p.TasksRevision).IsRequired();
+
         builder.Property(p => p.CreatedAtUtc).IsRequired();
 
         builder.Property<uint>("Version").IsRowVersion();

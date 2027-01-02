@@ -40,6 +40,7 @@ flowchart LR
     infra -->|outbox: TaskCompleted| mq
     mq --> cons --> pgn
     nap --> pgn
+    nap -->|tenant active?| ctrl
     mig -.->|before start| pg
     mig -.->|before start| pgn
 ```
@@ -131,7 +132,9 @@ deletes the database volume.
   4. A database check constraint on every tenant table rejects an all-zero `TenantId`, even from raw SQL.
 
   On top of that, the tenant comes only from the validated token, and the tenant-resolution middleware checks on
-  every authenticated request that the token's tenant still exists and is active (cached for 30 s).
+  every authenticated request that the token's tenant still exists and is active (cached for 30 s). The Notifications
+  service asks the API the same question on every read (`GET /api/tenants/current/status`, with the caller's token), so
+  both reject a deactivated tenant with the same answer and the same delay.
 - **Tenant-safe cache keys.** Handlers use `ITenantCache`, which prefixes every key and tag with the current tenant
   (keys themselves never contain a tenant id), so one tenant can never be served another tenant's cached result,
   and a write invalidates only its own tenant's entries by tag. Keys include the query parameters, such as the page.
@@ -155,10 +158,10 @@ dotnet test --solution TaskFlow.slnx
 
 | Project | Tests | What |
 | --- | ---: | --- |
-| `TaskFlow.Domain.UnitTests` | 160 | Aggregates, value objects, invariants |
-| `TaskFlow.Api.IntegrationTests` | 100 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
-| `TaskFlow.Notifications.Tests` | 16 | Notifications API, consumer, inbox, health |
-| `TaskFlow.EndToEndTests` | 3 | API and Notifications together over a real RabbitMQ |
+| `TaskFlow.Domain.UnitTests` | 161 | Aggregates, value objects, invariants |
+| `TaskFlow.Api.IntegrationTests` | 123 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
+| `TaskFlow.Notifications.Tests` | 20 | Notifications API, consumer, inbox, health |
+| `TaskFlow.EndToEndTests` | 4 | API and Notifications together over a real RabbitMQ |
 
 Integration and end-to-end tests use Testcontainers (Docker is required). The security-critical tests were also
 mutation-checked: each guard was disabled by hand and the tests were confirmed to fail, then it was restored.
@@ -169,8 +172,10 @@ Registry.
 
 ## Known limitations
 
-- The Notifications service does not see tenant deactivation: a token of a deactivated tenant keeps working there
-  until it expires (60 minutes by default). The API rejects it within 30 seconds.
+- Reading notifications needs the API: while it is unreachable, `GET /api/notifications` answers 503. Consuming events
+  does not depend on it.
+- Changes to the tasks of one project are serialized: of two that overlap, one gets a 409 and has to be retried, even
+  when they touch different tasks.
 - The API is meant to run as a single instance for now. With more than one, a cached read can be stale for up to
   5 minutes (`Caching:Expiration`) after a change made through another instance, because HybridCache reads a tag's
   invalidation time from Redis only once per process

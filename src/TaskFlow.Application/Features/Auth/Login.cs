@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Application.Common;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Users;
 
@@ -15,10 +16,12 @@ internal sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
     {
         RuleFor(command => command.Email)
             .NotEmpty()
-            .EmailAddress();
+            .EmailAddress()
+            .NoControlCharacters();
 
         RuleFor(command => command.Password)
-            .NotEmpty();
+            .NotEmpty()
+            .NoControlCharacters();
     }
 }
 
