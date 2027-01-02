@@ -1,11 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.JsonWebTokens;
+using TaskFlow.Api.Extensions;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Domain.Users;
 
 namespace TaskFlow.Api.Middleware;
 
-internal sealed class TenantResolutionMiddleware(RequestDelegate next)
+internal sealed class TenantResolutionMiddleware(
+    RequestDelegate next,
+    ILogger<TenantResolutionMiddleware> logger)
 {
     private const string InactiveOrUnknownTenantDetail = "The organization is inactive or unknown.";
 
@@ -53,6 +56,8 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
         }
 
         tenantSetter.SetTenant(tenantId);
+
+        using var scope = logger.BeginRequestScope(context.User);
 
         await next(context);
     }

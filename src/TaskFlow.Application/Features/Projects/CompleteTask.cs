@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Caching;
 using TaskFlow.Domain.Common;
@@ -27,7 +28,10 @@ internal sealed class CompleteTaskCommandValidator : AbstractValidator<CompleteT
     }
 }
 
-internal sealed class CompleteTaskCommandHandler(ITenantDbContext dbContext, TimeProvider timeProvider)
+internal sealed class CompleteTaskCommandHandler(
+    ITenantDbContext dbContext,
+    TimeProvider timeProvider,
+    ILogger<CompleteTaskCommandHandler> logger)
     : IRequestHandler<CompleteTaskCommand, Result>
 {
     public async Task<Result> Handle(CompleteTaskCommand request, CancellationToken cancellationToken)
@@ -50,6 +54,11 @@ internal sealed class CompleteTaskCommandHandler(ITenantDbContext dbContext, Tim
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Task {TaskId} completed in project {ProjectId}",
+            request.TaskId,
+            request.ProjectId);
 
         return Result.Success();
     }

@@ -13,6 +13,8 @@ internal sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
+        using var scope = logger.BeginRequestScope(httpContext.User);
+
         logger.LogError(exception, "Unhandled exception while processing {Method} {Path}",
             httpContext.Request.Method,
             httpContext.Request.Path);

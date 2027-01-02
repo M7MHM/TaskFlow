@@ -159,7 +159,7 @@ dotnet test --solution TaskFlow.slnx
 | Project | Tests | What |
 | --- | ---: | --- |
 | `TaskFlow.Domain.UnitTests` | 161 | Aggregates, value objects, invariants |
-| `TaskFlow.Api.IntegrationTests` | 123 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
+| `TaskFlow.Api.IntegrationTests` | 126 | HTTP API against real PostgreSQL: tenancy, auth, caching, paging, rate limiting, health |
 | `TaskFlow.Notifications.Tests` | 20 | Notifications API, consumer, inbox, health |
 | `TaskFlow.EndToEndTests` | 4 | API and Notifications together over a real RabbitMQ |
 

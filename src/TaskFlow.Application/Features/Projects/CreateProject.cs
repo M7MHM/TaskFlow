@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using FluentValidation;
 using MediatR;
+using Microsoft.Extensions.Logging;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Caching;
 using TaskFlow.Application.Common;
@@ -33,7 +34,8 @@ internal sealed class CreateProjectCommandValidator : AbstractValidator<CreatePr
 internal sealed class CreateProjectCommandHandler(
     ITenantDbContext dbContext,
     ICurrentUser currentUser,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<CreateProjectCommandHandler> logger)
     : IRequestHandler<CreateProjectCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(CreateProjectCommand request, CancellationToken cancellationToken)
@@ -50,6 +52,8 @@ internal sealed class CreateProjectCommandHandler(
 
         dbContext.Projects.Add(project);
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("Project {ProjectId} created", project.Id);
 
         return project.Id;
     }
