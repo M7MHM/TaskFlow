@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using MassTransit;
@@ -67,6 +68,7 @@ public sealed class NotificationsFactory : WebApplicationFactory<Program>, IAsyn
             // with retry + EF inbox, the EF outbox options) are kept, so messages go through the production pipeline.
             services.AddMassTransitTestHarness();
             services.AddSingleton<ReceiveRecorder>();
+            services.StubTenantStatus(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
             services.AddReceiveObserver(provider => provider.GetRequiredService<ReceiveRecorder>());
 
             // One harness lives for the whole test run (shared factory), far longer than its per-test defaults.

@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Application.Common;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Users;
 
@@ -15,15 +16,18 @@ internal sealed class AddMemberCommandValidator : AbstractValidator<AddMemberCom
     {
         RuleFor(command => command.FullName)
             .NotEmpty()
-            .MaximumLength(100);
+            .MaximumLength(100)
+            .NoControlCharacters();
 
         RuleFor(command => command.Email)
             .NotEmpty()
-            .EmailAddress();
+            .EmailAddress()
+            .NoControlCharacters();
 
         RuleFor(command => command.Password)
             .NotEmpty()
-            .MinimumLength(8);
+            .MinimumLength(8)
+            .NoControlCharacters();
     }
 }
 
@@ -58,7 +62,6 @@ internal sealed class AddMemberCommandHandler(
             return UserErrors.EmailAlreadyInUse;
         }
 
-        // The Catalog has no tenant filter or interceptor, so the tenant must be set explicitly here.
         var tenantId = tenantProvider.TenantId;
 
         var userResult = User.Create(

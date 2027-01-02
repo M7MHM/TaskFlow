@@ -30,6 +30,12 @@ public sealed class Project : AggregateRoot, ITenantEntity
     public DateTime CreatedAtUtc { get; private set; }
 
     public bool IsArchived { get; private set; }
+
+    /// <summary>
+    /// Changes with every task change, so the project row is saved too and its concurrency token catches a parallel archive.
+    /// </summary>
+    public int TasksRevision { get; private set; }
+
     public Guid TenantId { get; private set; }
     public IReadOnlyCollection<TaskItem> Tasks => _tasks.AsReadOnly();
 
@@ -107,6 +113,7 @@ public sealed class Project : AggregateRoot, ITenantEntity
         }
 
         _tasks.Add(task);
+        TasksRevision++;
 
         return task;
     }
@@ -124,7 +131,14 @@ public sealed class Project : AggregateRoot, ITenantEntity
             return ProjectErrors.TaskNotFound;
         }
 
-        return task.Start();
+        var result = task.Start();
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        TasksRevision++;
+        return Result.Success();
     }
 
     public Result CompleteTask(Guid taskId, DateTime utcNow)
@@ -146,6 +160,7 @@ public sealed class Project : AggregateRoot, ITenantEntity
             return result;
         }
 
+        TasksRevision++;
         Raise(new TaskCompletedDomainEvent(Id, task.Id, task.Title.Value, utcNow));
         return Result.Success();
     }

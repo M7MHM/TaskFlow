@@ -27,7 +27,8 @@ public static class NotificationEndpoints
     public static IEndpointRouteBuilder MapNotificationEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/notifications", GetNotificationsAsync)
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .AddEndpointFilter<ActiveTenantFilter>();
 
         return endpoints;
     }

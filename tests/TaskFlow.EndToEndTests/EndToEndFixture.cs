@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Notifications::TaskFlow.Notifications.Security;
 using Npgsql;
 using TaskFlow.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
@@ -54,6 +55,11 @@ public sealed class EndToEndFixture : IAsyncLifetime
         {
             builder.UseSetting("ConnectionStrings:Notifications", notificationsConnectionString);
             ConfigureShared(builder, brokerConnectionString);
+
+            // The API runs in memory, so its requests go to the test server instead of a real port.
+            builder.ConfigureTestServices(services =>
+                services.AddHttpClient<TenantStatusClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Api.Server.CreateHandler()));
         });
 
         // Starts the host: applies its migrations (Development) and waits until the bus is connected.

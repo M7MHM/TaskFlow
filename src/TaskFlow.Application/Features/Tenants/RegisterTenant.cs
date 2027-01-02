@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Abstractions;
+using TaskFlow.Application.Common;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Tenants;
@@ -22,23 +23,28 @@ internal sealed class RegisterTenantCommandValidator : AbstractValidator<Registe
     {
         RuleFor(command => command.CompanyName)
             .NotEmpty()
-            .MaximumLength(100);
+            .MaximumLength(100)
+            .NoControlCharacters();
 
         RuleFor(command => command.Slug)
             .NotEmpty()
-            .MaximumLength(50);
+            .MaximumLength(50)
+            .NoControlCharacters();
 
         RuleFor(command => command.AdminFullName)
             .NotEmpty()
-            .MaximumLength(100);
+            .MaximumLength(100)
+            .NoControlCharacters();
 
         RuleFor(command => command.AdminEmail)
             .NotEmpty()
-            .EmailAddress();
+            .EmailAddress()
+            .NoControlCharacters();
 
         RuleFor(command => command.AdminPassword)
             .NotEmpty()
-            .MinimumLength(8);
+            .MinimumLength(8)
+            .NoControlCharacters();
     }
 }
 

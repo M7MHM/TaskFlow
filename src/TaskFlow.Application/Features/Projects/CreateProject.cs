@@ -3,6 +3,7 @@ using FluentValidation;
 using MediatR;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Caching;
+using TaskFlow.Application.Common;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Projects;
 
@@ -20,10 +21,12 @@ internal sealed class CreateProjectCommandValidator : AbstractValidator<CreatePr
     {
         RuleFor(command => command.Name)
             .NotEmpty()
-            .MaximumLength(100);
+            .MaximumLength(100)
+            .NoControlCharacters();
 
         RuleFor(command => command.Description)
-            .MaximumLength(1000);
+            .MaximumLength(1000)
+            .NoControlCharacters();
     }
 }
 

@@ -82,7 +82,8 @@ services:
     image: ${IMAGE_PREFIX:-taskflow}-api:${IMAGE_TAG:-local}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      AllowedHosts: ${ALLOWED_HOSTS:-localhost}
+      # "api" is the host name the Notifications service calls.
+      AllowedHosts: ${ALLOWED_HOSTS:-localhost};api
       ConnectionStrings__Database: Host=postgres;Port=5432;Database=taskflow;Username=${POSTGRES_USER:-taskflow};Password=${POSTGRES_PASSWORD:-taskflow}
       ConnectionStrings__Redis: redis:6379
       ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-taskflow}:${RABBITMQ_PASSWORD:-taskflow}@rabbitmq:5672
@@ -111,6 +112,8 @@ services:
       ConnectionStrings__Notifications: Host=postgres;Port=5432;Database=taskflow_notifications;Username=${POSTGRES_USER:-taskflow};Password=${POSTGRES_PASSWORD:-taskflow}
       ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-taskflow}:${RABBITMQ_PASSWORD:-taskflow}@rabbitmq:5672
       Messaging__Transport: RabbitMq
+      # Every read asks the API whether the caller's tenant is active.
+      TaskFlowApi__BaseUrl: http://api:8080
       # The SAME secret as the API: this service only accepts tokens the API issued.
       Jwt__Secret: ${JWT_SECRET:?set JWT_SECRET in .env}
     ports:

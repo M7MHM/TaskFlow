@@ -209,6 +209,29 @@ public sealed class ProjectTests
         Assert.Empty(project.Tasks);
     }
 
+    // ---------------------------------------------------------------- TasksRevision
+
+    [Fact]
+    public void TasksRevision_ChangesWithEveryTaskChange_ButNotWithAFailedOne()
+    {
+        var project = AssertSuccess(Project.Create("Website relaunch", null, UserId, UtcNow));
+        Assert.Equal(0, project.TasksRevision);
+
+        var task = AddTask(project);
+        Assert.Equal(1, project.TasksRevision);
+
+        AssertSuccess(project.StartTask(task.Id));
+        Assert.Equal(2, project.TasksRevision);
+
+        AssertSuccess(project.CompleteTask(task.Id, Later));
+        Assert.Equal(3, project.TasksRevision);
+
+        AssertFailure(project.AddTask("", TaskPriority.Low, null, UtcNow), "Task.TitleEmpty");
+        AssertFailure(project.StartTask(task.Id), "Task.AlreadyCompleted", ErrorType.Conflict);
+        AssertFailure(project.CompleteTask(task.Id, Later), "Task.AlreadyCompleted", ErrorType.Conflict);
+        Assert.Equal(3, project.TasksRevision);
+    }
+
     // ---------------------------------------------------------------- StartTask / CompleteTask
 
     [Fact]

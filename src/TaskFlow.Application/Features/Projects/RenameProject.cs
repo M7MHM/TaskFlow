@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Abstractions;
 using TaskFlow.Application.Caching;
+using TaskFlow.Application.Common;
 using TaskFlow.Domain.Common;
 using TaskFlow.Domain.Projects;
 
@@ -24,7 +25,8 @@ internal sealed class RenameProjectCommandValidator : AbstractValidator<RenamePr
 
         RuleFor(command => command.Name)
             .NotEmpty()
-            .MaximumLength(100);
+            .MaximumLength(100)
+            .NoControlCharacters();
     }
 }
 

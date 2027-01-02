@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -70,6 +71,52 @@ public sealed class ConcurrencyTests(ApiFactory factory)
         Assert.Equal(ConcurrentRequests - 1, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
     }
 
+    [Theory]
+    [InlineData("add")]
+    [InlineData("start")]
+    [InlineData("complete")]
+    public async Task TaskChangeOverlappingAnArchive_ExactlyOneWins_TheOtherGets409(string change)
+    {
+        var tenant = await factory.RegisterTenantAsync("race-archive");
+        using var client = factory.CreateClient(tenant.AccessToken);
+
+        var projectId = await client.CreateProjectAsync("Archived meanwhile");
+        var taskId = await client.AddTaskAsync(projectId, "Existing task");
+        var before = await GetProjectAsync(client, projectId);
+
+        Task<HttpResponseMessage> taskChange;
+        Task<HttpResponseMessage> archive;
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+
+            // Reads still pass but writes wait, so both requests have seen an active project before either one saves.
+            await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "Projects" WHERE "Id" = {projectId} FOR UPDATE""", Ct);
+            await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "Tasks" WHERE "ProjectId" = {projectId} FOR UPDATE""", Ct);
+
+            taskChange = change == "add"
+                ? client.PostAsJsonAsync($"/api/projects/{projectId}/tasks", new { title = "Too late", priority = "Low" }, Ct)
+                : client.PostAsync($"/api/projects/{projectId}/tasks/{taskId}/{change}", content: null, Ct);
+            archive = client.PostAsync($"/api/projects/{projectId}/archive", content: null, Ct);
+
+            await WaitForBlockedWritesAsync(expected: 2);
+            await transaction.CommitAsync(Ct);
+        }
+
+        var responses = await Task.WhenAll(taskChange, archive);
+
+        Assert.Single(responses, r => r.IsSuccessStatusCode);
+        var loser = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal("Database.ConcurrencyConflict", (await ApiFactory.ReadProblemAsync(loser)).GetString("code"));
+
+        var archiveWon = (await archive).IsSuccessStatusCode;
+        var after = await GetProjectAsync(client, projectId);
+        Assert.Equal(archiveWon, after.GetProperty("isArchived").GetBoolean());
+        Assert.Equal(archiveWon, after.GetProperty("tasks").GetRawText() == before.GetProperty("tasks").GetRawText());
+    }
+
     [Fact]
     public async Task Handler_MapsConcurrencyFailure_To409_WithCode()
     {
@@ -110,6 +157,27 @@ public sealed class ConcurrencyTests(ApiFactory factory)
 
     private static Task<Project> LoadProjectAsync(TenantDbContext db, Guid projectId) =>
         db.Projects.Include(p => p.Tasks).SingleAsync(p => p.Id == projectId, Ct);
+
+    private static Task<JsonElement> GetProjectAsync(HttpClient client, Guid projectId) =>
+        client.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}", Ct);
+
+    private async Task WaitForBlockedWritesAsync(int expected)
+    {
+        // Its own connection: PostgreSQL freezes pg_stat_activity for the rest of a transaction that has read it.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+
+        while (await db.Database.SqlQueryRaw<int>(
+                   """
+                   SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND query ~ '"(Projects|Tasks)"'
+                   """).SingleAsync(Ct) < expected)
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"{expected} writes did not block on the locked rows in time.");
+            await Task.Delay(TimeSpan.FromMilliseconds(50), Ct);
+        }
+    }
 
     private static ConcurrencyExceptionHandler CreateHandler(AsyncServiceScope scope) =>
         new(scope.ServiceProvider.GetRequiredService<IProblemDetailsService>());

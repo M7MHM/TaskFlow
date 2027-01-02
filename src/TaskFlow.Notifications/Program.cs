@@ -21,6 +21,7 @@ builder.Services.AddOptions<NotificationsOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddJwtAuthentication();
+builder.Services.AddTenantStatus();
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<NotificationsDbContext>("notifications-db", tags: [HealthEndpoints.ReadyTag]);
